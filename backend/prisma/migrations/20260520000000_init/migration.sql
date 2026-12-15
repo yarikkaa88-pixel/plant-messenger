@@ -4,7 +4,7 @@ CREATE TABLE "users" (
     "nickname" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
-    "avatar_color" INTEGER NOT NULL DEFAULT 4280399410,
+    "avatar_color" INTEGER NOT NULL DEFAULT 2976562,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );

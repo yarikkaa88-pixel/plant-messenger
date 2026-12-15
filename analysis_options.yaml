@@ -7,6 +7,24 @@
 
 # The following line activates a set of recommended lints for Flutter apps,
 # packages, and plugins designed to encourage good coding practices.
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+    # Служебные/устаревшие копии исходников — не часть приложения
+    - database-update/**
+    - screens/**
+    - codemagic_github_package/**
+    - ipa_github_package/**
+    - github-repo/**
+    - plant/**
+    - popopo/**
+    - plant_v2/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

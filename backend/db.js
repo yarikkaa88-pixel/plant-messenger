@@ -26,6 +26,7 @@ function userToJson(row) {
   return {
     id: row.id,
     nickname: row.nickname,
+    tag: row.tag,
     phone: phone,
     avatarColor: row.avatarColor,
     online: false,
@@ -37,7 +38,7 @@ function userToJson(row) {
 
 async function getUserById(id) {
   const [user] = await db.$queryRawUnsafe(
-    'SELECT id, nickname, phone, "avatarColor" as "avatarColor", "avatar_path" as "avatarPath", "hide_phone" as "hidePhone", coins FROM users WHERE id = $1',
+    'SELECT id, nickname, tag, phone, avatar_color AS "avatarColor", avatar_path AS "avatarPath", hide_phone AS "hidePhone", coins FROM users WHERE id = $1',
     id
   );
   return userToJson(user || null);

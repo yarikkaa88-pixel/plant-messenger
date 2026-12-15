@@ -1,4 +1,6 @@
 import 'plant_message.dart';
+import 'dart:convert';
+import 'package:flutter/material.dart';
 
 class ChannelComment {
   const ChannelComment({
@@ -107,7 +109,10 @@ class PlantChannel {
     required this.name,
     required this.description,
     required this.ownerId,
+    this.avatarPath,
     this.subscriberIds = const [],
+    this.adminIds = const [],
+    this.bannedUserIds = const [],
     this.posts = const [],
   });
 
@@ -115,11 +120,25 @@ class PlantChannel {
   final String name;
   final String description;
   final String ownerId;
+  final String? avatarPath;
   final List<String> subscriberIds;
+  final List<String> adminIds;
+  final List<String> bannedUserIds;
   final List<ChannelPost> posts;
 
   bool isOwner(String userId) => ownerId == userId;
+  bool isAdmin(String userId) => adminIds.contains(userId);
+  bool canModerate(String userId) => isOwner(userId) || isAdmin(userId);
   bool isSubscribed(String userId) => subscriberIds.contains(userId);
+  bool isBanned(String userId) => bannedUserIds.contains(userId);
+
+  ImageProvider avatarProvider() {
+    final path = avatarPath;
+    if (path == null || path.isEmpty) return const AssetImage('default_avatar.png');
+    if (path.startsWith('data:')) return MemoryImage(base64Decode(path.split(',').last));
+    if (path.startsWith('http')) return NetworkImage(path);
+    return const AssetImage('default_avatar.png');
+  }
 
   ChannelPost? get lastPost => posts.isEmpty ? null : posts.last;
 
@@ -128,7 +147,10 @@ class PlantChannel {
         'name': name,
         'description': description,
         'ownerId': ownerId,
+        'avatarPath': avatarPath,
         'subscriberIds': subscriberIds,
+        'adminIds': adminIds,
+        'bannedUserIds': bannedUserIds,
         'posts': posts.map((p) => p.toJson()).toList(),
       };
 
@@ -137,7 +159,10 @@ class PlantChannel {
         name: json['name'] as String,
         description: json['description'] as String,
         ownerId: json['ownerId'] as String,
+        avatarPath: json['avatarPath'] as String?,
         subscriberIds: (json['subscriberIds'] as List? ?? []).cast<String>(),
+        adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
+        bannedUserIds: (json['bannedUserIds'] as List? ?? []).cast<String>(),
         posts: (json['posts'] as List? ?? [])
             .map((e) => ChannelPost.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -145,6 +170,9 @@ class PlantChannel {
 
   PlantChannel copyWith({
     List<String>? subscriberIds,
+    String? avatarPath,
+    List<String>? adminIds,
+    List<String>? bannedUserIds,
     List<ChannelPost>? posts,
   }) =>
       PlantChannel(
@@ -152,7 +180,10 @@ class PlantChannel {
         name: name,
         description: description,
         ownerId: ownerId,
+        avatarPath: avatarPath ?? this.avatarPath,
         subscriberIds: subscriberIds ?? this.subscriberIds,
+        adminIds: adminIds ?? this.adminIds,
+        bannedUserIds: bannedUserIds ?? this.bannedUserIds,
         posts: posts ?? this.posts,
       );
 }

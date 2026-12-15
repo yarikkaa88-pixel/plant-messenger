@@ -22,6 +22,7 @@ const {
   colorForNickname,
   normalizePhone,
 } = require('./db');
+const { saveToken, removeToken, sendMessagePush, sendChannelPostPush } = require('./push');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -72,18 +73,25 @@ function authMiddleware(req, res, next) {
   }
 }
 
+/// Создать тестовых пользователей при старте.
+/// Пароли берём из переменных окружения и никогда не храним в коде.
+/// Если переменные не заданы — демо-пользователи не создаются (это норма для production).
 async function seedDemoUsers() {
   const demos = [
-    { nickname: 'anna', phone: '+79001111111', password: 'anna123' },
-    { nickname: 'maxim', phone: '+79002222222', password: 'maxim123' },
-    { nickname: 'elena', phone: '+79003333333', password: 'elena123' },
-    { nickname: 'plant_team', phone: '+79004444444', password: 'plant123' },
-  ];
+    { nickname: 'anna', tag: 'anna', phone: '+79001111111', password: process.env.DEMO_PASSWORD_ANNA },
+    { nickname: 'maxim', tag: 'maxim', phone: '+79002222222', password: process.env.DEMO_PASSWORD_MAXIM },
+    { nickname: 'elena', tag: 'elena', phone: '+79003333333', password: process.env.DEMO_PASSWORD_ELENA },
+    { nickname: 'plant_team', tag: 'plantteam', phone: '+79004444444', password: process.env.DEMO_PASSWORD_TEAM },
+  ].filter((demo) => demo.password);
+
+  if (demos.length === 0) return;
+
   for (const demo of demos) {
     await db.user.upsert({
       where: { nickname: demo.nickname },
       create: {
         nickname: demo.nickname,
+        tag: demo.tag,
         phone: demo.phone,
         passwordHash: bcrypt.hashSync(demo.password, 10),
         avatarColor: colorForNickname(demo.nickname),
@@ -124,6 +132,40 @@ function postToJson(post, reactionsByEmoji, comments) {
     reactions: reactionsByEmoji,
     comments,
   };
+}
+
+function channelToJson(channel, posts = []) {
+  return {
+    id: channel.id,
+    name: channel.name,
+    description: channel.description,
+    ownerId: channel.ownerId,
+    avatarPath: channel.avatarPath,
+    subscriberIds: channel.subscribers.map((s) => s.userId),
+    adminIds: (channel.admins || []).map((a) => a.userId),
+    bannedUserIds: (channel.bans || []).map((b) => b.userId),
+    posts,
+  };
+}
+
+async function getChannelModerator(channelId, userId) {
+  const channel = await db.channel.findUnique({
+    where: { id: channelId },
+    include: { admins: true },
+  });
+  if (!channel) return { channel: null, isModerator: false, isOwner: false };
+  const isOwner = channel.ownerId === userId;
+  return {
+    channel,
+    isOwner,
+    isModerator: isOwner || channel.admins.some((admin) => admin.userId === userId),
+  };
+}
+
+async function isChannelBanned(channelId, userId) {
+  return Boolean(await db.channelBan.findUnique({
+    where: { channelId_userId: { channelId, userId } },
+  }));
 }
 
 async function getReactions(postId) {
@@ -176,21 +218,23 @@ io.on('connection', (socket) => {
 });
 
 app.post('/api/auth/register', async (req, res) => {
-  const { nickname, password, phone } = req.body;
-  if (!nickname?.trim() || !password || !phone?.trim()) {
+  const { name, tag, password, phone } = req.body;
+  const displayName = String(name || '').trim();
+  const normalizedTag = String(tag || '').trim();
+  if (!displayName || !normalizedTag || !password || !phone?.trim()) {
     return res.status(400).json({ error: 'Заполните все поля' });
   }
-  const nick = nickname.trim();
+  const nick = displayName;
   const ph = phone.trim();
-  if (await db.user.findUnique({ where: { nickname: nick } })) {
-    return res.status(409).json({ error: 'nickname_taken' });
-  }
+  if (!/^[a-z0-9]+$/.test(normalizedTag)) return res.status(400).json({ error: 'invalid_tag' });
+  if (await db.user.findUnique({ where: { tag: normalizedTag } })) return res.status(409).json({ error: 'tag_taken' });
   if (await db.user.findUnique({ where: { phone: ph } })) {
     return res.status(409).json({ error: 'phone_taken' });
   }
   const user = await db.user.create({
     data: {
       nickname: nick,
+      tag: normalizedTag,
       passwordHash: bcrypt.hashSync(password, 10),
       phone: ph,
       avatarColor: colorForNickname(nick),
@@ -201,9 +245,9 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  const { nickname, password } = req.body;
-  if (!nickname?.trim() || !password) return res.status(400).json({ error: 'empty_fields' });
-  const row = await db.user.findUnique({ where: { nickname: nickname.trim() } });
+  const { tag, password } = req.body;
+  if (!tag?.trim() || !password) return res.status(400).json({ error: 'empty_fields' });
+  const row = await db.user.findUnique({ where: { tag: tag.trim() } });
   if (!row) return res.status(401).json({ error: 'user_not_found' });
   if (!bcrypt.compareSync(password, row.passwordHash)) return res.status(401).json({ error: 'wrong_password' });
   const token = jwt.sign({ userId: row.id }, JWT_SECRET, { expiresIn: '30d' });
@@ -239,7 +283,7 @@ app.get('/api/users/search', authMiddleware, async (req, res) => {
   const users = await db.user.findMany({ where: { id: { not: req.user.userId } } });
   const phoneQ = normalizePhone(q);
   const results = users
-    .filter((u) => u.nickname.toLowerCase().includes(q) || normalizePhone(u.phone).includes(phoneQ))
+    .filter((u) => u.tag.toLowerCase().includes(q) || normalizePhone(u.phone).includes(phoneQ))
     .map(userToJson);
   res.json(results);
 });
@@ -250,6 +294,57 @@ app.get('/api/users/:id', authMiddleware, async (req, res) => {
   res.json(user);
 });
 
+/// Заблокировать пользователя.
+app.post('/api/users/:id/block', authMiddleware, async (req, res) => {
+  const blockerId = req.user.userId;
+  const blockedId = req.params.id;
+  if (blockerId === blockedId) return res.status(400).json({ error: 'invalid_user' });
+  if (!(await db.user.findUnique({ where: { id: blockedId } }))) return res.status(404).json({ error: 'not_found' });
+  await db.blockedUser.upsert({
+    where: { blockerId_blockedId: { blockerId, blockedId } },
+    create: { blockerId, blockedId },
+    update: {},
+  });
+  res.json({ ok: true });
+});
+
+/// Разблокировать пользователя.
+app.delete('/api/users/:id/block', authMiddleware, async (req, res) => {
+  await db.blockedUser.deleteMany({
+    where: { blockerId: req.user.userId, blockedId: req.params.id },
+  });
+  res.json({ ok: true });
+});
+
+/// Список заблокированных пользователей.
+app.get('/api/users/blocked', authMiddleware, async (req, res) => {
+  const rows = await db.blockedUser.findMany({ where: { blockerId: req.user.userId } });
+  res.json(rows.map((r) => r.blockedId));
+});
+
+/// Проверить, заблокирован ли пользователь.
+app.get('/api/users/:id/block', authMiddleware, async (req, res) => {
+  const row = await db.blockedUser.findUnique({
+    where: { blockerId_blockedId: { blockerId: req.user.userId, blockedId: req.params.id } },
+  });
+  res.json({ blocked: Boolean(row) });
+});
+
+/// Зарегистрировать FCM-токен устройства для push-уведомлений.
+app.post('/api/push/register', authMiddleware, async (req, res) => {
+  const { token, platform } = req.body;
+  if (!token?.trim()) return res.status(400).json({ error: 'empty_token' });
+  await saveToken(req.user.userId, token.trim(), platform || 'android');
+  res.json({ ok: true });
+});
+
+/// Убрать FCM-токен (выход из аккаунта — чтобы push не приходят на чужое устройство).
+app.delete('/api/push/register', authMiddleware, async (req, res) => {
+  const token = req.body?.token;
+  if (token?.trim()) await removeToken(token.trim());
+  res.json({ ok: true });
+});
+
 app.get('/api/chats', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
   const memberships = await db.chatParticipant.findMany({
@@ -258,6 +353,7 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
       chat: {
         include: {
           participants: { include: { user: true } },
+          admins: true,
           messages: { orderBy: { sentAt: 'asc' } },
         },
       },
@@ -269,6 +365,10 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
     const messages = m.chat.messages.map((msg) => messageToJson(msg, userId));
     return {
       id: m.chat.id,
+      name: m.chat.name,
+      ownerId: m.chat.ownerId,
+      avatarPath: m.chat.avatarPath,
+      adminIds: (m.chat.admins || []).map((a) => a.userId),
       participantIds: participants,
       otherUser: other ? userToJson(other) : null,
       messages,
@@ -293,28 +393,33 @@ app.post('/api/chats', authMiddleware, async (req, res) => {
       ],
     },
   });
-  if (existing) return res.json({ id: existing.id, participantIds: [userId, otherUserId] });
+  if (existing) return res.json({ id: existing.id, participantIds: [userId, otherUserId], ownerId: existing.ownerId, adminIds: [] });
 
   const chat = await db.chat.create({
     data: {
+      ownerId: userId,
       participants: {
         create: [{ userId }, { userId: otherUserId }],
       },
     },
   });
-  res.status(201).json({ id: chat.id, participantIds: [userId, otherUserId] });
+  res.status(201).json({ id: chat.id, participantIds: [userId, otherUserId], ownerId: userId, adminIds: [] });
 });
 
 app.get('/api/chats/:id', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
   const chat = await db.chat.findUnique({
     where: { id: req.params.id },
-    include: { participants: true, messages: { orderBy: { sentAt: 'asc' } } },
+    include: { participants: true, admins: true, messages: { orderBy: { sentAt: 'asc' } } },
   });
   if (!chat) return res.status(404).json({ error: 'not_found' });
   if (!chat.participants.some((p) => p.userId === userId)) return res.status(403).json({ error: 'forbidden' });
   res.json({
     id: chat.id,
+    name: chat.name,
+    ownerId: chat.ownerId,
+    avatarPath: chat.avatarPath,
+    adminIds: (chat.admins || []).map((a) => a.userId),
     participantIds: chat.participants.map((p) => p.userId),
     messages: chat.messages.map((m) => messageToJson(m, userId)),
   });
@@ -340,25 +445,36 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
     },
   });
   const json = messageToJson(row, userId);
-  io.to(`chat:${chatId}`).emit('message:new', json);
+  // Отправляем лёгкое событие: большие base64-медиа превышают лимит
+  // пакета socket.io (1MB) и обрывают соединение. Клиент перезагружает
+  // чат по факту события, полный контент ему не нужен.
+  io.to(`chat:${chatId}`).emit('message:new', {
+    id: json.id,
+    chatId: json.chatId,
+    senderId: json.senderId,
+  });
 
-  // PlantCoin bot logic
-  const chatWithBot = await db.chat.findUnique({
+  // Push на устройства участников, у которых приложение закрыто или в фоне.
+  const sender = await getUserById(userId);
+  const chat = await db.chat.findUnique({
     where: { id: chatId },
     include: { participants: true },
   });
-  if (chatWithBot) {
-    const otherParticipant = chatWithBot.participants.find((p) => p.userId !== userId);
-    if (otherParticipant) {
-      const otherUser = await db.user.findUnique({ where: { id: otherParticipant.userId } });
-      if (otherUser && otherUser.nickname === 'plantcoin_bot') {
-        const content = req.body.content || '';
-      if (content.trim() === '236345') {
-          await db.$executeRawUnsafe('UPDATE users SET coins = coins + 50 WHERE id = $1', userId);
-        }
-      }
-    }
-  }
+  const preview = json.type === 'text'
+    ? (json.content || '').slice(0, 150)
+    : json.type === 'photo'
+      ? '📷 Фото'
+      : json.type === 'videoCircle'
+        ? '⭕ Видеокружок'
+        : `📎 ${json.fileName || 'Файл'}`;
+  sendMessagePush({
+    chatId,
+    senderId: userId,
+    senderName: sender?.nickname || 'PLANT',
+    preview,
+    isGroup: !chat?.name && chat?.participants?.length > 2,
+    groupName: chat?.name || null,
+  }).catch((e) => console.error('push failed:', e.message));
 
   res.status(201).json(json);
 });
@@ -397,27 +513,26 @@ app.get('/api/channels/search', authMiddleware, async (req, res) => {
       name: { contains: q, mode: 'insensitive' },
     },
     orderBy: { createdAt: 'desc' },
-    include: { subscribers: true },
+    include: { subscribers: true, admins: true, bans: true },
   });
-  res.json(channels.map((ch) => ({
-    id: ch.id,
-    name: ch.name,
-    description: ch.description,
-    ownerId: ch.ownerId,
-    subscriberIds: ch.subscribers.map((s) => s.userId),
-    posts: [],
-  })));
+  res.json(channels.map((ch) => channelToJson(ch)));
 });
 
 app.get('/api/channels', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
   const channels = await db.channel.findMany({
     where: {
-      OR: [{ ownerId: userId }, { subscribers: { some: { userId } } }],
+      OR: [
+        { ownerId: userId },
+        { subscribers: { some: { userId } } },
+        { admins: { some: { userId } } },
+      ],
     },
     orderBy: { createdAt: 'desc' },
     include: {
       subscribers: true,
+      admins: true,
+      bans: true,
       posts: { orderBy: { sentAt: 'asc' } },
     },
   });
@@ -438,14 +553,7 @@ app.get('/api/channels', authMiddleware, async (req, res) => {
         sentAt: c.sentAt,
       }))));
     }
-    result.push({
-      id: ch.id,
-      name: ch.name,
-      description: ch.description,
-      ownerId: ch.ownerId,
-      subscriberIds: ch.subscribers.map((s) => s.userId),
-      posts,
-    });
+    result.push(channelToJson(ch, posts));
   }
   res.json(result);
 });
@@ -454,6 +562,8 @@ app.post('/api/channels', authMiddleware, async (req, res) => {
   const { name, description } = req.body;
   const userId = req.user.userId;
   if (!name?.trim()) return res.status(400).json({ error: 'empty_name' });
+  const duplicate = await db.channel.findFirst({ where: { name: { equals: name.trim(), mode: 'insensitive' } } });
+  if (duplicate) return res.status(409).json({ error: 'channel_name_taken' });
   const channel = await db.channel.create({
     data: {
       name: name.trim(),
@@ -462,20 +572,13 @@ app.post('/api/channels', authMiddleware, async (req, res) => {
       subscribers: { create: { userId } },
     },
   });
-  res.status(201).json({
-    id: channel.id,
-    name: channel.name,
-    description: channel.description,
-    ownerId: userId,
-    subscriberIds: [userId],
-    posts: [],
-  });
+  res.status(201).json(channelToJson({ ...channel, subscribers: [{ userId }], admins: [], bans: [] }));
 });
 
 app.get('/api/channels/:id', authMiddleware, async (req, res) => {
   const channel = await db.channel.findUnique({
     where: { id: req.params.id },
-    include: { subscribers: true, posts: { orderBy: { sentAt: 'asc' } } },
+    include: { subscribers: true, admins: true, bans: true, posts: { orderBy: { sentAt: 'asc' } } },
   });
   if (!channel) return res.status(404).json({ error: 'not_found' });
   const posts = [];
@@ -493,20 +596,14 @@ app.get('/api/channels/:id', authMiddleware, async (req, res) => {
       sentAt: c.sentAt,
     }))));
   }
-  res.json({
-    id: channel.id,
-    name: channel.name,
-    description: channel.description,
-    ownerId: channel.ownerId,
-    subscriberIds: channel.subscribers.map((s) => s.userId),
-    posts,
-  });
+  res.json(channelToJson(channel, posts));
 });
 
 app.post('/api/channels/:id/subscribe', authMiddleware, async (req, res) => {
   const channelId = req.params.id;
   const userId = req.user.userId;
   if (!(await db.channel.findUnique({ where: { id: channelId } }))) return res.status(404).json({ error: 'not_found' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
   await db.channelSubscriber.upsert({
     where: { channelId_userId: { channelId, userId } },
     create: { channelId, userId },
@@ -515,12 +612,210 @@ app.post('/api/channels/:id/subscribe', authMiddleware, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete('/api/channels/:id/subscribe', authMiddleware, async (req, res) => {
+  const channel = await db.channel.findUnique({ where: { id: req.params.id } });
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (channel.ownerId === req.user.userId) return res.status(400).json({ error: 'owner_cannot_leave' });
+  await db.channelSubscriber.deleteMany({ where: { channelId: channel.id, userId: req.user.userId } });
+  // Выход из канала также снимает права администратора
+  await db.channelAdmin.deleteMany({ where: { channelId: channel.id, userId: req.user.userId } });
+  res.json({ ok: true });
+});
+
+app.delete('/api/channels/:id', authMiddleware, async (req, res) => {
+  const channel = await db.channel.findUnique({ where: { id: req.params.id } });
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  const moderator = await getChannelModerator(channel.id, req.user.userId);
+  if (!moderator.isModerator) return res.status(403).json({ error: 'forbidden' });
+  await db.channel.delete({ where: { id: channel.id } });
+  res.json({ ok: true });
+});
+
+app.post('/api/chats/group', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const name = String(req.body.name || '').trim();
+  const ids = Array.isArray(req.body.userIds) ? req.body.userIds.filter((id) => typeof id === 'string') : [];
+  const uniqueIds = [...new Set([userId, ...ids])];
+  if (!name || uniqueIds.length < 3) return res.status(400).json({ error: 'group_requires_three_users' });
+  const users = await db.user.findMany({ where: { id: { in: uniqueIds } }, select: { id: true } });
+  if (users.length !== uniqueIds.length) return res.status(404).json({ error: 'user_not_found' });
+  const chat = await db.chat.create({ data: { name, ownerId: userId, participants: { create: uniqueIds.map((id) => ({ userId: id })) }, admins: { create: { userId } } } });
+  res.status(201).json({ id: chat.id, name, ownerId: userId, avatarPath: null, adminIds: [userId], participantIds: uniqueIds, messages: [] });
+});
+
+app.post('/api/chats/:id/settings', authMiddleware, upload.single('avatar'), async (req, res) => {
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  const uid = req.user.userId;
+  if (chat.ownerId !== uid && !chat.admins.some((a) => a.userId === uid)) return res.status(403).json({ error: 'forbidden' });
+  const data = {};
+  if (typeof req.body.name === 'string' && req.body.name.trim()) data.name = req.body.name.trim();
+  if (req.file) data.avatarPath = (await saveMedia(req.file)).content;
+  await db.chat.update({ where: { id: chat.id }, data });
+  res.json({ ok: true });
+});
+
+app.post('/api/chats/:id/admins', authMiddleware, async (req, res) => {
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true } });
+  const userId = req.user.userId;
+  const newAdminId = req.body.userId;
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (chat.ownerId !== userId) return res.status(403).json({ error: 'forbidden' });
+  if (!newAdminId || !chat.participants.some((p) => p.userId === newAdminId)) return res.status(400).json({ error: 'invalid_user' });
+  await db.chatAdmin.upsert({ where: { chatId_userId: { chatId: chat.id, userId: newAdminId } }, create: { chatId: chat.id, userId: newAdminId }, update: {} });
+  res.json({ ok: true });
+});
+
+/// Снять права администратора (владелец группы).
+app.delete('/api/chats/:id/admins/:userId', authMiddleware, async (req, res) => {
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (chat.ownerId !== req.user.userId) return res.status(403).json({ error: 'forbidden' });
+  await db.chatAdmin.deleteMany({ where: { chatId: chat.id, userId: req.params.userId } });
+  res.json({ ok: true });
+});
+
+/// Добавить участника в группу (владелец/админ).
+app.post('/api/chats/:id/members', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true, participants: true } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (chat.ownerId !== userId && !chat.admins.some((a) => a.userId === userId)) return res.status(403).json({ error: 'forbidden' });
+  const newMemberId = req.body.userId;
+  if (!newMemberId || !(await db.user.findUnique({ where: { id: newMemberId } }))) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  if (chat.participants.some((p) => p.userId === newMemberId)) return res.json({ ok: true });
+  await db.chatParticipant.create({ data: { chatId: chat.id, userId: newMemberId } });
+  res.json({ ok: true });
+});
+
+/// Удалить участника из группы (владелец/админ).
+app.delete('/api/chats/:id/members/:userId', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (chat.ownerId !== userId && !chat.admins.some((a) => a.userId === userId))
+    return res.status(403).json({ error: 'forbidden' });
+  const targetId = req.params.userId;
+  if (targetId === chat.ownerId) return res.status(400).json({ error: 'invalid_user' });
+  if (targetId !== userId && chat.admins.some((a) => a.userId === targetId) && chat.ownerId !== userId)
+    return res.status(403).json({ error: 'forbidden' });
+  await db.chatParticipant.deleteMany({ where: { chatId: chat.id, userId: targetId } });
+  await db.chatAdmin.deleteMany({ where: { chatId: chat.id, userId: targetId } });
+  res.json({ ok: true });
+});
+
+/// Покинуть групповой чат (свой выход).
+app.delete('/api/chats/:id/leave', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const chat = await db.chat.findUnique({ where: { id: req.params.id } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (chat.ownerId === userId) return res.status(400).json({ error: 'owner_cannot_leave' });
+  await db.chatParticipant.deleteMany({ where: { chatId: chat.id, userId } });
+  await db.chatAdmin.deleteMany({ where: { chatId: chat.id, userId } });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/settings', authMiddleware, upload.single('avatar'), async (req, res) => {
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  const data = {};
+  if (typeof req.body.name === 'string' && req.body.name.trim()) {
+    const newName = req.body.name.trim();
+    if (newName.toLowerCase() !== channel.name.toLowerCase()) {
+      const duplicate = await db.channel.findFirst({
+        where: { name: { equals: newName, mode: 'insensitive' }, id: { not: channel.id } },
+      });
+      if (duplicate) return res.status(409).json({ error: 'channel_name_taken' });
+    }
+    data.name = newName;
+  }
+  if (typeof req.body.description === 'string') data.description = req.body.description.trim();
+  if (req.file) data.avatarPath = (await saveMedia(req.file)).content;
+  if (Object.keys(data).length === 0) return res.status(400).json({ error: 'empty_fields' });
+  await db.channel.update({ where: { id: channel.id }, data });
+  res.json({ ok: true });
+});
+
+/// Добавить подписчика в канал (владелец/админ).
+app.post('/api/channels/:id/members', authMiddleware, async (req, res) => {
+  const { userId } = req.body;
+  const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  if (!userId || !(await db.user.findUnique({ where: { id: userId } }))) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  await db.channelBan.deleteMany({ where: { channelId: channel.id, userId } });
+  await db.channelSubscriber.upsert({
+    where: { channelId_userId: { channelId: channel.id, userId } },
+    create: { channelId: channel.id, userId },
+    update: {},
+  });
+  res.json({ ok: true });
+});
+
+/// Удалить подписчика из канала (владелец/админ).
+app.delete('/api/channels/:id/members/:userId', authMiddleware, async (req, res) => {
+  const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  const targetId = req.params.userId;
+  if (targetId === channel.ownerId) return res.status(400).json({ error: 'invalid_user' });
+  await db.channelSubscriber.deleteMany({ where: { channelId: channel.id, userId: targetId } });
+  await db.channelAdmin.deleteMany({ where: { channelId: channel.id, userId: targetId } });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/admins', authMiddleware, async (req, res) => {
+  const { userId } = req.body;
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  if (!userId || userId === channel.ownerId || !(await db.user.findUnique({ where: { id: userId } }))) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  await db.channelAdmin.upsert({
+    where: { channelId_userId: { channelId: channel.id, userId } },
+    create: { channelId: channel.id, userId },
+    update: {},
+  });
+  res.json({ ok: true });
+});
+
+app.delete('/api/channels/:id/admins/:userId', authMiddleware, async (req, res) => {
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  await db.channelAdmin.deleteMany({ where: { channelId: channel.id, userId: req.params.userId } });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/bans', authMiddleware, async (req, res) => {
+  const { userId } = req.body;
+  const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  if (!userId || userId === channel.ownerId || channel.admins.some((admin) => admin.userId === userId)) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  await db.channelBan.upsert({
+    where: { channelId_userId: { channelId: channel.id, userId } },
+    create: { channelId: channel.id, userId },
+    update: {},
+  });
+  await db.channelSubscriber.deleteMany({ where: { channelId: channel.id, userId } });
+  res.json({ ok: true });
+});
+
 app.post('/api/channels/:id/posts', authMiddleware, upload.single('file'), async (req, res) => {
   const channelId = req.params.id;
   const userId = req.user.userId;
-  const ch = await db.channel.findUnique({ where: { id: channelId } });
+  const { channel: ch, isModerator } = await getChannelModerator(channelId, userId);
   if (!ch) return res.status(404).json({ error: 'not_found' });
-  if (ch.ownerId !== userId) return res.status(403).json({ error: 'forbidden' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
 
   let payload = { content: req.body.content || '', fileName: req.body.fileName || null };
   if (req.file) payload = await saveMedia(req.file);
@@ -534,6 +829,17 @@ app.post('/api/channels/:id/posts', authMiddleware, upload.single('file'), async
       fileName: payload.fileName,
     },
   });
+
+  // Push подписчикам канала (кроме автора поста) — как в Telegram-каналах.
+  sendChannelPostPush({
+    channelId,
+    authorId: userId,
+    channelName: ch.name,
+    preview: payload.content,
+    postType: post.type,
+    fileName: payload.fileName,
+  }).catch((e) => console.error('channel push failed:', e.message));
+
   res.status(201).json(postToJson(post, {}, []));
 });
 
@@ -542,6 +848,7 @@ app.post('/api/channels/:channelId/posts/:postId/reactions', authMiddleware, asy
   const { emoji } = req.body;
   const userId = req.user.userId;
   if (!emoji) return res.status(400).json({ error: 'empty_emoji' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
   const post = await db.channelPost.findFirst({ where: { id: postId, channelId } });
   if (!post) return res.status(404).json({ error: 'not_found' });
   const existing = await db.postReaction.findUnique({ where: { postId_userId_emoji: { postId, userId, emoji } } });
@@ -558,6 +865,7 @@ app.post('/api/channels/:channelId/posts/:postId/comments', authMiddleware, asyn
   const { text } = req.body;
   const userId = req.user.userId;
   if (!text?.trim()) return res.status(400).json({ error: 'empty_text' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
   const subscribed = await db.channelSubscriber.findUnique({ where: { channelId_userId: { channelId, userId } } });
   if (!subscribed) return res.status(403).json({ error: 'not_subscribed' });
   const post = await db.channelPost.findFirst({ where: { id: postId, channelId } });
@@ -573,6 +881,17 @@ app.post('/api/channels/:channelId/posts/:postId/comments', authMiddleware, asyn
   });
 });
 
+app.delete('/api/channels/:channelId/posts/:postId/comments/:commentId', authMiddleware, async (req, res) => {
+  const { channelId, postId, commentId } = req.params;
+  const { channel, isModerator } = await getChannelModerator(channelId, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  const comment = await db.postComment.findFirst({ where: { id: commentId, postId, post: { channelId } } });
+  if (!comment) return res.status(404).json({ error: 'not_found' });
+  await db.postComment.delete({ where: { id: comment.id } });
+  res.json({ ok: true });
+});
+
 app.post('/api/coins/transfer', authMiddleware, async (req, res) => {
   const { toUserId, amount } = req.body;
   const userId = req.user.userId;
@@ -586,7 +905,7 @@ app.post('/api/coins/transfer', authMiddleware, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/coins/buy', authMiddleware, async (req, res) => {
+/* app.post('/api/coins/buy', authMiddleware, async (req, res) => {
   const { amount } = req.body;
   const userId = req.user.userId;
   const validAmounts = [50, 100, 500, 1000];
@@ -594,7 +913,7 @@ app.post('/api/coins/buy', authMiddleware, async (req, res) => {
   await db.$executeRawUnsafe('UPDATE users SET coins = coins + $1 WHERE id = $2', amount, userId);
   const updated = await getUserById(userId);
   res.json({ coins: updated.coins, message: `Куплено ${amount} PlantCoin` });
-});
+}); */
 
 app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', app: 'PLANT', uptime: process.uptime() });
@@ -632,23 +951,6 @@ async function start() {
     console.log('Schema updated');
   } catch (_) {}
   // Сначала создаём бота (его не удаляем)
-  try {
-    await db.user.upsert({
-      where: { nickname: 'plantcoin_bot' },
-      create: {
-        nickname: 'plantcoin_bot',
-        phone: '+70000000001',
-        passwordHash: bcrypt.hashSync('botpass123', 10),
-        avatarColor: colorForNickname('plantcoin_bot'),
-      },
-      update: {},
-    });
-    console.log('PlantCoin bot created');
-  } catch (_) {}
-  try {
-    await db.$executeRawUnsafe('DELETE FROM users WHERE nickname NOT IN (\'plantcoin_bot\')');
-    console.log('Cleaned old user data');
-  } catch (_) {}
   await seedDemoUsers();
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`PLANT API: ${PUBLIC_BASE_URL}`);

@@ -16,6 +16,8 @@ enum RegisterResult {
   success,
   emptyFields,
   nicknameTaken,
+  tagTaken,
+  invalidTag,
   phoneTaken,
   networkError,
 }
@@ -45,18 +47,20 @@ class AuthService {
   String? get savedLogin => _prefs.getString(_loginKey);
 
   Future<RegisterResult> register({
-    required String login,
+    required String name,
+    required String tag,
     required String password,
     required String phone,
   }) async {
-    if (login.trim().isEmpty || password.isEmpty || phone.trim().isEmpty) {
+    if (name.trim().isEmpty || tag.trim().isEmpty || password.isEmpty || phone.trim().isEmpty) {
       return RegisterResult.emptyFields;
     }
 
     try {
       final data = PlantDataService.instance;
       final response = await data.api.postJson('/api/auth/register', {
-        'nickname': login.trim(),
+        'name': name.trim(),
+        'tag': tag.trim(),
         'password': password,
         'phone': phone.trim(),
       });
@@ -64,11 +68,13 @@ class AuthService {
       final token = response['token'] as String;
       final user = PlantUser.fromJson(response['user'] as Map<String, dynamic>);
       await data.setSession(token: token, user: user);
-      await _prefs.setString(_loginKey, login.trim());
+      await _prefs.setString(_loginKey, tag.trim());
       return RegisterResult.success;
     } on ApiException catch (e) {
       return switch (e.code) {
         'nickname_taken' => RegisterResult.nicknameTaken,
+        'tag_taken' => RegisterResult.tagTaken,
+        'invalid_tag' => RegisterResult.invalidTag,
         'phone_taken' => RegisterResult.phoneTaken,
         _ => RegisterResult.networkError,
       };
@@ -78,24 +84,24 @@ class AuthService {
   }
 
   Future<LoginResult> login({
-    required String login,
+    required String tag,
     required String password,
   }) async {
-    if (login.trim().isEmpty || password.isEmpty) {
+    if (tag.trim().isEmpty || password.isEmpty) {
       return LoginResult.emptyFields;
     }
 
     try {
       final data = PlantDataService.instance;
       final response = await data.api.postJson('/api/auth/login', {
-        'nickname': login.trim(),
+        'tag': tag.trim(),
         'password': password,
       });
 
       final token = response['token'] as String;
       final user = PlantUser.fromJson(response['user'] as Map<String, dynamic>);
       await data.setSession(token: token, user: user);
-      await _prefs.setString(_loginKey, login.trim());
+      await _prefs.setString(_loginKey, tag.trim());
       return LoginResult.success;
     } on ApiException catch (e) {
       return switch (e.code) {

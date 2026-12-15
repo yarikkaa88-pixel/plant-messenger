@@ -1,0 +1,737 @@
+require('dotenv').config();
+
+const express = require('express');
+const cors = require('cors');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const rateLimit = require('express-rate-limit');
+const { Server } = require('socket.io');
+const { createClient } = require('@supabase/supabase-js');
+const ws = require('ws');
+const Sentry = require('@sentry/node');
+const { v4: uuidv4 } = require('uuid');
+const {
+  db,
+  initDb,
+  userToJson,
+  getUserById,
+  colorForNickname,
+  normalizePhone,
+} = require('./db');
+
+const app = express();
+app.set('trust proxy', 1);
+const server = http.createServer(app);
+
+const PORT = Number(process.env.PORT || 3000);
+const JWT_SECRET = process.env.JWT_SECRET || 'plant-secret-change-in-production';
+const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`;
+const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const SENTRY_DSN = process.env.SENTRY_DSN || '';
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'plant-media';
+
+if (SENTRY_DSN) {
+  Sentry.init({ dsn: SENTRY_DSN });
+}
+
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+app.use('/uploads', express.static(uploadsDir));
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
+
+const io = new Server(server, {
+  cors: { origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(',') },
+});
+
+const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      realtime: { transport: ws },
+    })
+  : null;
+
+function authMiddleware(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Требуется авторизация' });
+  }
+  try {
+    req.user = jwt.verify(header.slice(7), JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Недействительный токен' });
+  }
+}
+
+async function seedDemoUsers() {
+  const demos = [
+    { nickname: 'anna', tag: 'anna', phone: '+79001111111', password: 'anna123' },
+    { nickname: 'maxim', tag: 'maxim', phone: '+79002222222', password: 'maxim123' },
+    { nickname: 'elena', tag: 'elena', phone: '+79003333333', password: 'elena123' },
+    { nickname: 'plant_team', tag: 'plantteam', phone: '+79004444444', password: 'plant123' },
+  ];
+  for (const demo of demos) {
+    await db.user.upsert({
+      where: { nickname: demo.nickname },
+      create: {
+        nickname: demo.nickname,
+        tag: demo.tag,
+        phone: demo.phone,
+        passwordHash: bcrypt.hashSync(demo.password, 10),
+        avatarColor: colorForNickname(demo.nickname),
+      },
+      update: {},
+    });
+  }
+}
+
+async function saveMedia(file) {
+  // Сохраняем как base64 data URL — работает везде, не зависит от статики
+  const base64 = file.buffer.toString('base64');
+  const mime = file.mimetype || 'application/octet-stream';
+  return { content: `data:${mime};base64,${base64}`, fileName: file.originalname };
+}
+
+function messageToJson(row, currentUserId) {
+  return {
+    id: row.id,
+    chatId: row.chatId,
+    senderId: row.senderId,
+    type: row.type,
+    content: row.content,
+    fileName: row.fileName,
+    sentAt: row.sentAt,
+    isMine: row.senderId === currentUserId,
+  };
+}
+
+function postToJson(post, reactionsByEmoji, comments) {
+  return {
+    id: post.id,
+    channelId: post.channelId,
+    type: post.type,
+    content: post.content,
+    fileName: post.fileName,
+    sentAt: post.sentAt,
+    reactions: reactionsByEmoji,
+    comments,
+  };
+}
+
+function channelToJson(channel, posts = []) {
+  return {
+    id: channel.id,
+    name: channel.name,
+    description: channel.description,
+    ownerId: channel.ownerId,
+    avatarPath: channel.avatarPath,
+    subscriberIds: channel.subscribers.map((s) => s.userId),
+    adminIds: (channel.admins || []).map((a) => a.userId),
+    bannedUserIds: (channel.bans || []).map((b) => b.userId),
+    posts,
+  };
+}
+
+async function getChannelModerator(channelId, userId) {
+  const channel = await db.channel.findUnique({
+    where: { id: channelId },
+    include: { admins: true },
+  });
+  if (!channel) return { channel: null, isModerator: false, isOwner: false };
+  const isOwner = channel.ownerId === userId;
+  return {
+    channel,
+    isOwner,
+    isModerator: isOwner || channel.admins.some((admin) => admin.userId === userId),
+  };
+}
+
+async function isChannelBanned(channelId, userId) {
+  return Boolean(await db.channelBan.findUnique({
+    where: { channelId_userId: { channelId, userId } },
+  }));
+}
+
+async function getReactions(postId) {
+  const rows = await db.postReaction.findMany({ where: { postId } });
+  const reactions = {};
+  for (const row of rows) {
+    if (!reactions[row.emoji]) reactions[row.emoji] = [];
+    reactions[row.emoji].push(row.userId);
+  }
+  return reactions;
+}
+
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+});
+
+const messageLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+});
+
+app.use(cors({ origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(','), credentials: true }));
+app.use(express.json({ limit: '50mb' }));
+app.use('/api/auth', authLimiter);
+app.use('/api/chats/:id/messages', messageLimiter);
+app.use('/api/channels/:id/posts', messageLimiter);
+
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(new Error('unauthorized'));
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    socket.user = payload;
+    return next();
+  } catch {
+    return next(new Error('unauthorized'));
+  }
+});
+
+io.on('connection', (socket) => {
+  socket.on('chat:join', (chatId) => {
+    socket.join(`chat:${chatId}`);
+  });
+  socket.on('chat:leave', (chatId) => {
+    socket.leave(`chat:${chatId}`);
+  });
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  const { name, tag, password, phone } = req.body;
+  const displayName = String(name || '').trim();
+  const normalizedTag = String(tag || '').trim();
+  if (!displayName || !normalizedTag || !password || !phone?.trim()) {
+    return res.status(400).json({ error: 'Заполните все поля' });
+  }
+  const nick = displayName;
+  const ph = phone.trim();
+  if (!/^[a-z0-9]+$/.test(normalizedTag)) return res.status(400).json({ error: 'invalid_tag' });
+  if (await db.user.findUnique({ where: { tag: normalizedTag } })) return res.status(409).json({ error: 'tag_taken' });
+  if (await db.user.findUnique({ where: { phone: ph } })) {
+    return res.status(409).json({ error: 'phone_taken' });
+  }
+  const user = await db.user.create({
+    data: {
+      nickname: nick,
+      tag: normalizedTag,
+      passwordHash: bcrypt.hashSync(password, 10),
+      phone: ph,
+      avatarColor: colorForNickname(nick),
+    },
+  });
+  const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
+  res.json({ token, user: userToJson(user) });
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { tag, password } = req.body;
+  if (!tag?.trim() || !password) return res.status(400).json({ error: 'empty_fields' });
+  const row = await db.user.findUnique({ where: { tag: tag.trim() } });
+  if (!row) return res.status(401).json({ error: 'user_not_found' });
+  if (!bcrypt.compareSync(password, row.passwordHash)) return res.status(401).json({ error: 'wrong_password' });
+  const token = jwt.sign({ userId: row.id }, JWT_SECRET, { expiresIn: '30d' });
+  res.json({ token, user: userToJson(row) });
+});
+
+app.get('/api/auth/me', authMiddleware, async (req, res) => {
+  res.json(await getUserById(req.user.userId));
+});
+
+app.post('/api/auth/profile', authMiddleware, upload.single('avatar'), async (req, res) => {
+  const userId = req.user.userId;
+  const { hidePhone } = req.body;
+  const data = {};
+  if (hidePhone !== undefined) data.hidePhone = hidePhone === 'true';
+  if (req.file) {
+    console.log('Avatar file received:', req.file.originalname, req.file.size);
+    const saved = await saveMedia(req.file);
+    data.avatarPath = saved.content;
+    console.log('Avatar saved:', saved.content.substring(0, 60) + '...');
+  } else {
+    console.log('No avatar file, body:', Object.keys(req.body));
+  }
+  await db.user.update({ where: { id: userId }, data });
+  const updated = await getUserById(userId);
+  console.log('Profile updated:', updated.nickname, 'avatarPath:', updated.avatarPath ? 'yes' : 'no', 'hidePhone:', updated.hidePhone);
+  res.json(updated);
+});
+
+app.get('/api/users/search', authMiddleware, async (req, res) => {
+  const q = (req.query.q || '').trim().toLowerCase();
+  if (!q) return res.json([]);
+  const users = await db.user.findMany({ where: { id: { not: req.user.userId } } });
+  const phoneQ = normalizePhone(q);
+  const results = users
+    .filter((u) => u.tag.toLowerCase().includes(q) || normalizePhone(u.phone).includes(phoneQ))
+    .map(userToJson);
+  res.json(results);
+});
+
+app.get('/api/users/:id', authMiddleware, async (req, res) => {
+  const user = await getUserById(req.params.id);
+  if (!user) return res.status(404).json({ error: 'not_found' });
+  res.json(user);
+});
+
+app.get('/api/chats', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const memberships = await db.chatParticipant.findMany({
+    where: { userId },
+    include: {
+      chat: {
+        include: {
+          participants: { include: { user: true } },
+          admins: true,
+          messages: { orderBy: { sentAt: 'asc' } },
+        },
+      },
+    },
+  });
+  const chats = memberships.map((m) => {
+    const participants = m.chat.participants.map((p) => p.userId);
+    const other = m.chat.participants.find((p) => p.userId !== userId)?.user ?? null;
+    const messages = m.chat.messages.map((msg) => messageToJson(msg, userId));
+    return {
+      id: m.chat.id,
+      name: m.chat.name,
+      ownerId: m.chat.ownerId,
+      adminIds: (m.chat.admins || []).map((a) => a.userId),
+      participantIds: participants,
+      otherUser: other ? userToJson(other) : null,
+      messages,
+      lastMessage: messages.length ? messages[messages.length - 1] : null,
+    };
+  });
+  chats.sort((a, b) => new Date(b.lastMessage?.sentAt || 0) - new Date(a.lastMessage?.sentAt || 0));
+  res.json(chats);
+});
+
+app.post('/api/chats', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const { otherUserId } = req.body;
+  if (!otherUserId || otherUserId === userId) return res.status(400).json({ error: 'invalid_user' });
+  if (!(await db.user.findUnique({ where: { id: otherUserId } }))) return res.status(404).json({ error: 'user_not_found' });
+
+  const existing = await db.chat.findFirst({
+    where: {
+      AND: [
+        { participants: { some: { userId } } },
+        { participants: { some: { userId: otherUserId } } },
+      ],
+    },
+  });
+  if (existing) return res.json({ id: existing.id, participantIds: [userId, otherUserId], ownerId: existing.ownerId, adminIds: [] });
+
+  const chat = await db.chat.create({
+    data: {
+      ownerId: userId,
+      participants: {
+        create: [{ userId }, { userId: otherUserId }],
+      },
+    },
+  });
+  res.status(201).json({ id: chat.id, participantIds: [userId, otherUserId], ownerId: userId, adminIds: [] });
+});
+
+app.get('/api/chats/:id', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const chat = await db.chat.findUnique({
+    where: { id: req.params.id },
+    include: { participants: true, admins: true, messages: { orderBy: { sentAt: 'asc' } } },
+  });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (!chat.participants.some((p) => p.userId === userId)) return res.status(403).json({ error: 'forbidden' });
+  res.json({
+    id: chat.id,
+    name: chat.name,
+    ownerId: chat.ownerId,
+    adminIds: (chat.admins || []).map((a) => a.userId),
+    participantIds: chat.participants.map((p) => p.userId),
+    messages: chat.messages.map((m) => messageToJson(m, userId)),
+  });
+});
+
+app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async (req, res) => {
+  const userId = req.user.userId;
+  const chatId = req.params.id;
+  const member = await db.chatParticipant.findUnique({ where: { chatId_userId: { chatId, userId } } });
+  if (!member) return res.status(403).json({ error: 'forbidden' });
+
+  let payload = { content: req.body.content || '', fileName: req.body.fileName || null };
+  if (req.file) payload = await saveMedia(req.file);
+  if (!payload.content) return res.status(400).json({ error: 'empty_content' });
+
+  const row = await db.message.create({
+    data: {
+      chatId,
+      senderId: userId,
+      type: req.body.type || 'text',
+      content: payload.content,
+      fileName: payload.fileName,
+    },
+  });
+  const json = messageToJson(row, userId);
+  io.to(`chat:${chatId}`).emit('message:new', json);
+
+  res.status(201).json(json);
+});
+
+app.put('/api/chats/:chatId/messages/:messageId', authMiddleware, async (req, res) => {
+  const { chatId, messageId } = req.params;
+  const userId = req.user.userId;
+  const row = await db.message.findUnique({ where: { id: messageId, chatId } });
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.senderId !== userId) return res.status(403).json({ error: 'forbidden' });
+  const { content } = req.body;
+  if (!content?.trim()) return res.status(400).json({ error: 'empty_content' });
+  const updated = await db.message.update({ where: { id: messageId }, data: { content: content.trim() } });
+  const json = messageToJson(updated, userId);
+  io.to(`chat:${chatId}`).emit('message:updated', json);
+  res.json(json);
+});
+
+app.delete('/api/chats/:chatId/messages/:messageId', authMiddleware, async (req, res) => {
+  const { chatId, messageId } = req.params;
+  const userId = req.user.userId;
+  const row = await db.message.findUnique({ where: { id: messageId, chatId } });
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.senderId !== userId) return res.status(403).json({ error: 'forbidden' });
+  await db.message.delete({ where: { id: messageId } });
+  io.to(`chat:${chatId}`).emit('message:deleted', { id: messageId, chatId, senderId: userId });
+  res.json({ ok: true });
+});
+
+
+app.get('/api/channels/search', authMiddleware, async (req, res) => {
+  const q = (req.query.q || '').trim().toLowerCase();
+  if (!q) return res.json([]);
+  const channels = await db.channel.findMany({
+    where: {
+      name: { contains: q, mode: 'insensitive' },
+    },
+    orderBy: { createdAt: 'desc' },
+    include: { subscribers: true, admins: true, bans: true },
+  });
+  res.json(channels.map((ch) => channelToJson(ch)));
+});
+
+app.get('/api/channels', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const channels = await db.channel.findMany({
+    where: {
+      OR: [{ ownerId: userId }, { subscribers: { some: { userId } } }],
+    },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      subscribers: true,
+      admins: true,
+      bans: true,
+      posts: { orderBy: { sentAt: 'asc' } },
+    },
+  });
+  const result = [];
+  for (const ch of channels) {
+    const posts = [];
+    for (const post of ch.posts) {
+      const comments = await db.postComment.findMany({
+        where: { postId: post.id },
+        orderBy: { sentAt: 'asc' },
+        include: { user: true },
+      });
+      posts.push(postToJson(post, await getReactions(post.id), comments.map((c) => ({
+        id: c.id,
+        userId: c.userId,
+        userName: c.user.nickname,
+        text: c.text,
+        sentAt: c.sentAt,
+      }))));
+    }
+    result.push(channelToJson(ch, posts));
+  }
+  res.json(result);
+});
+
+app.post('/api/channels', authMiddleware, async (req, res) => {
+  const { name, description } = req.body;
+  const userId = req.user.userId;
+  if (!name?.trim()) return res.status(400).json({ error: 'empty_name' });
+  const channel = await db.channel.create({
+    data: {
+      name: name.trim(),
+      description: (description || '').trim(),
+      ownerId: userId,
+      subscribers: { create: { userId } },
+    },
+  });
+  res.status(201).json(channelToJson({ ...channel, subscribers: [{ userId }], admins: [], bans: [] }));
+});
+
+app.get('/api/channels/:id', authMiddleware, async (req, res) => {
+  const channel = await db.channel.findUnique({
+    where: { id: req.params.id },
+    include: { subscribers: true, admins: true, bans: true, posts: { orderBy: { sentAt: 'asc' } } },
+  });
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  const posts = [];
+  for (const post of channel.posts) {
+    const comments = await db.postComment.findMany({
+      where: { postId: post.id },
+      orderBy: { sentAt: 'asc' },
+      include: { user: true },
+    });
+    posts.push(postToJson(post, await getReactions(post.id), comments.map((c) => ({
+      id: c.id,
+      userId: c.userId,
+      userName: c.user.nickname,
+      text: c.text,
+      sentAt: c.sentAt,
+    }))));
+  }
+  res.json(channelToJson(channel, posts));
+});
+
+app.post('/api/channels/:id/subscribe', authMiddleware, async (req, res) => {
+  const channelId = req.params.id;
+  const userId = req.user.userId;
+  if (!(await db.channel.findUnique({ where: { id: channelId } }))) return res.status(404).json({ error: 'not_found' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
+  await db.channelSubscriber.upsert({
+    where: { channelId_userId: { channelId, userId } },
+    create: { channelId, userId },
+    update: {},
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/chats/group', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const name = String(req.body.name || '').trim();
+  const ids = Array.isArray(req.body.userIds) ? req.body.userIds.filter((id) => typeof id === 'string') : [];
+  const uniqueIds = [...new Set([userId, ...ids])];
+  if (!name || uniqueIds.length < 3) return res.status(400).json({ error: 'group_requires_three_users' });
+  const users = await db.user.findMany({ where: { id: { in: uniqueIds } }, select: { id: true } });
+  if (users.length !== uniqueIds.length) return res.status(404).json({ error: 'user_not_found' });
+  const chat = await db.chat.create({ data: { name, ownerId: userId, participants: { create: uniqueIds.map((id) => ({ userId: id })) }, admins: { create: { userId } } } });
+  res.status(201).json({ id: chat.id, name, ownerId: userId, adminIds: [userId], participantIds: uniqueIds, messages: [] });
+});
+
+app.post('/api/chats/:id/settings', authMiddleware, upload.single('avatar'), async (req, res) => {
+  const chat = await db.chat.findUnique({ where: { id: req.params.id }, include: { admins: true } });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  const uid = req.user.userId;
+  if (chat.ownerId !== uid && !chat.admins.some((a) => a.userId === uid)) return res.status(403).json({ error: 'forbidden' });
+  const data = {};
+  if (typeof req.body.name === 'string' && req.body.name.trim()) data.name = req.body.name.trim();
+  if (req.file) data.avatarPath = (await saveMedia(req.file)).content;
+  await db.chat.update({ where: { id: chat.id }, data });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/settings', authMiddleware, upload.single('avatar'), async (req, res) => {
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  if (!req.file || !req.file.mimetype.startsWith('image/')) {
+    return res.status(400).json({ error: 'image_required' });
+  }
+  const avatar = await saveMedia(req.file);
+  await db.channel.update({ where: { id: channel.id }, data: { avatarPath: avatar.content } });
+  res.json({ ok: true, avatarPath: avatar.content });
+});
+
+app.post('/api/channels/:id/admins', authMiddleware, async (req, res) => {
+  const { userId } = req.body;
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  if (!userId || userId === channel.ownerId || !(await db.user.findUnique({ where: { id: userId } }))) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  await db.channelAdmin.upsert({
+    where: { channelId_userId: { channelId: channel.id, userId } },
+    create: { channelId: channel.id, userId },
+    update: {},
+  });
+  res.json({ ok: true });
+});
+
+app.delete('/api/channels/:id/admins/:userId', authMiddleware, async (req, res) => {
+  const { channel, isOwner } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isOwner) return res.status(403).json({ error: 'forbidden' });
+  await db.channelAdmin.deleteMany({ where: { channelId: channel.id, userId: req.params.userId } });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/bans', authMiddleware, async (req, res) => {
+  const { userId } = req.body;
+  const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  if (!userId || userId === channel.ownerId || channel.admins.some((admin) => admin.userId === userId)) {
+    return res.status(400).json({ error: 'invalid_user' });
+  }
+  await db.channelBan.upsert({
+    where: { channelId_userId: { channelId: channel.id, userId } },
+    create: { channelId: channel.id, userId },
+    update: {},
+  });
+  await db.channelSubscriber.deleteMany({ where: { channelId: channel.id, userId } });
+  res.json({ ok: true });
+});
+
+app.post('/api/channels/:id/posts', authMiddleware, upload.single('file'), async (req, res) => {
+  const channelId = req.params.id;
+  const userId = req.user.userId;
+  const { channel: ch, isModerator } = await getChannelModerator(channelId, userId);
+  if (!ch) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+
+  let payload = { content: req.body.content || '', fileName: req.body.fileName || null };
+  if (req.file) payload = await saveMedia(req.file);
+  if (!payload.content) return res.status(400).json({ error: 'empty_content' });
+
+  const post = await db.channelPost.create({
+    data: {
+      channelId,
+      type: req.body.type || 'text',
+      content: payload.content,
+      fileName: payload.fileName,
+    },
+  });
+  res.status(201).json(postToJson(post, {}, []));
+});
+
+app.post('/api/channels/:channelId/posts/:postId/reactions', authMiddleware, async (req, res) => {
+  const { channelId, postId } = req.params;
+  const { emoji } = req.body;
+  const userId = req.user.userId;
+  if (!emoji) return res.status(400).json({ error: 'empty_emoji' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
+  const post = await db.channelPost.findFirst({ where: { id: postId, channelId } });
+  if (!post) return res.status(404).json({ error: 'not_found' });
+  const existing = await db.postReaction.findUnique({ where: { postId_userId_emoji: { postId, userId, emoji } } });
+  if (existing) {
+    await db.postReaction.delete({ where: { postId_userId_emoji: { postId, userId, emoji } } });
+  } else {
+    await db.postReaction.create({ data: { postId, userId, emoji } });
+  }
+  res.json({ reactions: await getReactions(postId) });
+});
+
+app.post('/api/channels/:channelId/posts/:postId/comments', authMiddleware, async (req, res) => {
+  const { channelId, postId } = req.params;
+  const { text } = req.body;
+  const userId = req.user.userId;
+  if (!text?.trim()) return res.status(400).json({ error: 'empty_text' });
+  if (await isChannelBanned(channelId, userId)) return res.status(403).json({ error: 'banned' });
+  const subscribed = await db.channelSubscriber.findUnique({ where: { channelId_userId: { channelId, userId } } });
+  if (!subscribed) return res.status(403).json({ error: 'not_subscribed' });
+  const post = await db.channelPost.findFirst({ where: { id: postId, channelId } });
+  if (!post) return res.status(404).json({ error: 'not_found' });
+  const comment = await db.postComment.create({ data: { postId, userId, text: text.trim() } });
+  const user = await getUserById(userId);
+  res.status(201).json({
+    id: comment.id,
+    userId,
+    userName: user.nickname,
+    text: comment.text,
+    sentAt: comment.sentAt,
+  });
+});
+
+app.delete('/api/channels/:channelId/posts/:postId/comments/:commentId', authMiddleware, async (req, res) => {
+  const { channelId, postId, commentId } = req.params;
+  const { channel, isModerator } = await getChannelModerator(channelId, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  const comment = await db.postComment.findFirst({ where: { id: commentId, postId, post: { channelId } } });
+  if (!comment) return res.status(404).json({ error: 'not_found' });
+  await db.postComment.delete({ where: { id: comment.id } });
+  res.json({ ok: true });
+});
+
+app.post('/api/coins/transfer', authMiddleware, async (req, res) => {
+  const { toUserId, amount } = req.body;
+  const userId = req.user.userId;
+  if (!toUserId || !amount || amount < 1) return res.status(400).json({ error: 'invalid' });
+  const [sender] = await db.$queryRawUnsafe('SELECT id, coins FROM users WHERE id = $1', userId);
+  const [receiver] = await db.$queryRawUnsafe('SELECT id, coins FROM users WHERE id = $1', toUserId);
+  if (!receiver) return res.status(404).json({ error: 'user_not_found' });
+  if ((sender?.coins || 0) < amount) return res.status(400).json({ error: 'not_enough_coins' });
+  await db.$executeRawUnsafe('UPDATE users SET coins = coins - $1 WHERE id = $2', amount, userId);
+  await db.$executeRawUnsafe('UPDATE users SET coins = coins + $1 WHERE id = $2', amount, toUserId);
+  res.json({ ok: true });
+});
+
+/* app.post('/api/coins/buy', authMiddleware, async (req, res) => {
+  const { amount } = req.body;
+  const userId = req.user.userId;
+  const validAmounts = [50, 100, 500, 1000];
+  if (!validAmounts.includes(amount)) return res.status(400).json({ error: 'invalid_amount' });
+  await db.$executeRawUnsafe('UPDATE users SET coins = coins + $1 WHERE id = $2', amount, userId);
+  const updated = await getUserById(userId);
+  res.json({ coins: updated.coins, message: `Куплено ${amount} PlantCoin` });
+}); */
+
+app.get('/api/health', (_, res) => {
+  res.json({ status: 'ok', app: 'PLANT', uptime: process.uptime() });
+});
+
+app.get('/api/ready', async (_, res) => {
+  try {
+    await db.$queryRaw`SELECT 1`;
+    res.json({ status: 'ready' });
+  } catch {
+    res.status(503).json({ status: 'not_ready' });
+  }
+});
+
+app.use((err, _req, res, _next) => {
+  if (SENTRY_DSN) Sentry.captureException(err);
+  console.error(err);
+  res.status(500).json({ error: 'internal_error' });
+});
+
+const { execSync } = require('child_process');
+
+async function start() {
+  console.log('Running migrations...');
+  try {
+    execSync(`npx prisma migrate deploy`, { stdio: 'inherit' });
+  } catch (err) {
+    console.error('Migration warning:', err.message);
+  }
+  await initDb();
+  try {
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_path" TEXT');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hide_phone" BOOLEAN NOT NULL DEFAULT false');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "coins" INTEGER NOT NULL DEFAULT 0');
+    console.log('Schema updated');
+  } catch (_) {}
+  // Сначала создаём бота (его не удаляем)
+  await seedDemoUsers();
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`PLANT API: ${PUBLIC_BASE_URL}`);
+    console.log(`Health: ${PUBLIC_BASE_URL}/api/health`);
+  });
+}
+
+start().catch((err) => {
+  console.error('Startup failed', err);
+  process.exit(1);
+});

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../theme/plant_colors.dart';
 import '../widgets/auth_error_text.dart';
 import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
@@ -16,7 +17,8 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _loginController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _tagController = TextEditingController();
   final _passwordController = TextEditingController();
   final _phoneController = TextEditingController();
   String? _errorMessage;
@@ -24,7 +26,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
-    _loginController.dispose();
+    _nameController.dispose();
+    _tagController.dispose();
     _passwordController.dispose();
     _phoneController.dispose();
     super.dispose();
@@ -37,7 +40,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
 
     final result = await AuthService.instance.register(
-      login: _loginController.text,
+      name: _nameController.text,
+      tag: _tagController.text,
       password: _passwordController.text,
       phone: _phoneController.text,
     );
@@ -56,12 +60,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
         setState(() => _errorMessage = 'Заполните все поля');
       case RegisterResult.nicknameTaken:
         setState(() => _errorMessage = 'Этот ник уже занят');
+      case RegisterResult.tagTaken:
+        setState(() => _errorMessage = 'Этот тег уже занят');
+      case RegisterResult.invalidTag:
+        setState(() => _errorMessage = 'Тег: только строчные английские буквы и цифры');
       case RegisterResult.phoneTaken:
         setState(() => _errorMessage = 'Этот номер уже зарегистрирован');
       case RegisterResult.networkError:
         setState(
           () => _errorMessage =
-              'Не удалось подключиться к серверу.\nЗапустите backend (npm start)',
+              'Не удалось подключиться к серверу',
         );
     }
   }
@@ -80,7 +88,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.arrow_back_ios_new),
-                    color: const Color(0xFF1A4A1A),
+                    color: PlantColors.darkGreen,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -91,7 +99,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       'Придумайте свой логин и пароль\nи введите номер телефона',
                 ),
                 const SizedBox(height: 32),
-                PlantInput(hint: 'ЛОГИН', controller: _loginController),
+                PlantInput(hint: 'ИМЯ', controller: _nameController),
+                const SizedBox(height: 14),
+                PlantInput(hint: 'ТЕГ (a-z, 0-9)', controller: _tagController),
                 const SizedBox(height: 14),
                 PlantInput(
                   hint: 'ПАРОЛЬ',

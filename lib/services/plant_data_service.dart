@@ -9,13 +9,18 @@ import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
 import '../models/plant_user.dart';
 import 'api_client.dart';
+import 'notification_service.dart';
 import 'realtime_service.dart';
+
+/// Пользовательский сервис данных: авторизация, чаты, каналы, монеты.
+/// Почти весь код — внутренний. Поглядите [instance] как единственную точку входа.
 
 class PlantDataService extends ChangeNotifier {
   PlantDataService(this._prefs, this._api);
 
   static const _tokenKey = 'plant_token';
   static const _userKey = 'plant_user_json';
+  static const _onlineKey = 'plant_online';
 
   final SharedPreferences _prefs;
   final ApiClient _api;
@@ -54,6 +59,13 @@ class PlantDataService extends ChangeNotifier {
     }
 
     _instance = service;
+
+    // Быстрая проверка связи с сервером. Если сервер недоступен — это
+    // нормальная ситуация (пользователь может сам развернуть бэкенд), но
+    // приложение должно об этом сообщать понятно, а не требовать "Запустите бэкенд".
+    service._online = await api.checkHealth();
+    await prefs.setBool(_onlineKey, service._online);
+    _instance!.notifyListeners();
   }
 
   PlantUser? _currentUser;
@@ -61,16 +73,22 @@ class PlantDataService extends ChangeNotifier {
   List<PlantChannel> _channels = [];
   final Map<String, PlantUser> _userCache = {};
   bool _loading = false;
+  bool _online = true;
   String? _lastError;
 
   bool get isLoading => _loading;
   String? get lastError => _lastError;
+  bool get isOnline => _online;
   String? get currentUserId => _currentUser?.id;
   PlantUser? get currentUser => _currentUser;
   List<PlantChat> get myChats => List.unmodifiable(_chats);
   List<PlantChannel> get myChannels => List.unmodifiable(_channels);
 
   ApiClient get api => _api;
+
+  /// Свежий профиль текущего пользователя из сервиса.
+  /// Держите [PlantUser?] от `widget.user`, а не от `context.read()` в профиле — монеты обновятся.
+  PlantUser? get currentUserFresh => _currentUser;
 
   Future<void> setSession({required String token, required PlantUser user}) async {
     _api.setToken(token);
@@ -79,20 +97,49 @@ class PlantDataService extends ChangeNotifier {
     _userCache[user.id] = user;
     await _prefs.setString(_tokenKey, token);
     await _prefs.setString(_userKey, jsonEncode(user.toJson()));
+    // После входа токен известен — можно привязать FCM-токен устройства.
+    await NotificationService.instance.registerToken();
     await refreshAll();
   }
 
-  Future<PlantUser> updateProfile({bool? hidePhone, File? avatarFile}) async {
-    final fields = <String, String>{};
-    if (hidePhone != null) fields['hidePhone'] = hidePhone.toString();
-    final json = await _api.postMultipart('/api/auth/profile', fields: fields, file: avatarFile, fileField: 'avatar');
-    _currentUser = PlantUser.fromJson(json);
-    await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
+  Future<void> updateProfile({bool? hidePhone, File? avatarFile}) async {
+    _loading = true;
+    _lastError = null;
     notifyListeners();
-    return _currentUser!;
+    try {
+      final fields = <String, String>{
+        if (hidePhone != null) 'hidePhone': hidePhone.toString(),
+      };
+      final json = await _api.postMultipart('/api/auth/profile', fields: fields, file: avatarFile, fileField: 'avatar');
+      _currentUser = PlantUser.fromJson(json);
+      await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
+      _lastError = null;
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Авто-обновление после успешного входа: не блокировать экран, но показать реальные данные.
+  Future<void> refreshAllSoft() async {
+    if (_currentUser == null) return;
+    try {
+      _loading = true;
+      notifyListeners();
+      await Future.wait([refreshChats(), refreshChannels()]);
+    } catch (_) {
+      // Если сервер недоступен — ничего не ломаем, позволим UI показать статус офлайн.
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> clearSession() async {
+    // Отвязываем push-токен, пока у сервера ещё есть авторизация.
+    await NotificationService.instance.unregisterToken();
     _api.setToken(null);
     RealtimeService.instance.disconnect();
     _currentUser = null;
@@ -145,12 +192,29 @@ class PlantDataService extends ChangeNotifier {
 
     return PlantChat(
       id: json['id'] as String,
-      participantIds: (json['participantIds'] as List).cast<String>(),
+      participantIds: (json['participantIds'] as List? ?? []).cast<String>(),
+      name: json['name'] as String?,
+      ownerId: json['ownerId'] as String?,
+      avatarPath: json['avatarPath'] as String?,
+      adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
       messages: messages,
     );
   }
 
   PlantUser? getUserById(String id) => _userCache[id];
+
+  /// Обновить локальный профиль текущего пользователя с сервера (полезно в профиле при 열린).
+  Future<void> refreshCurrentUser() async {
+    if (_currentUser == null) return;
+    try {
+      final json = await _api.getJson('/api/auth/profile');
+      _currentUser = PlantUser.fromJson(json);
+      await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
+      notifyListeners();
+    } catch (_) {
+      // Можно не ломать экран — пусть покажется прежнее состояние.
+    }
+  }
 
   Future<PlantUser?> fetchUserById(String id) async {
     if (_userCache.containsKey(id)) return _userCache[id];
@@ -325,6 +389,132 @@ class PlantDataService extends ChangeNotifier {
     await refreshChannel(channelId);
   }
 
+  Future<bool> leaveChannel(String channelId) async {
+    try {
+      await _api.delete('/api/channels/$channelId/subscribe');
+      _channels.removeWhere((channel) => channel.id == channelId);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteChannel(String channelId) async {
+    try {
+      await _api.delete('/api/channels/$channelId');
+      _channels.removeWhere((channel) => channel.id == channelId);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<PlantChat> createGroupChat({required String name, required List<String> userIds}) async {
+    final json = await _api.postJson('/api/chats/group', {
+      'name': name.trim(),
+      'userIds': userIds,
+    });
+    final chat = _chatFromApi(json);
+    _chats.insert(0, chat);
+    notifyListeners();
+    return chat;
+  }
+
+  Future<void> updateGroupChat(String chatId, {String? name, File? avatarFile}) async {
+    await _api.postMultipart('/api/chats/$chatId/settings', fields: {if (name != null) 'name': name}, file: avatarFile, fileField: 'avatar');
+    await loadChatMessages(chatId);
+  }
+
+  Future<void> addGroupAdmin(String chatId, String userId) async {
+    await _api.postJson('/api/chats/$chatId/admins', {'userId': userId});
+    await loadChatMessages(chatId);
+  }
+
+  Future<void> removeGroupAdmin(String chatId, String userId) async {
+    await _api.delete('/api/chats/$chatId/admins/$userId');
+    await loadChatMessages(chatId);
+  }
+
+  Future<void> addGroupMember(String chatId, String userId) async {
+    await _api.postJson('/api/chats/$chatId/members', {'userId': userId});
+    await loadChatMessages(chatId);
+  }
+
+  Future<void> removeGroupMember(String chatId, String userId) async {
+    await _api.delete('/api/chats/$chatId/members/$userId');
+    await loadChatMessages(chatId);
+  }
+
+  /// Покинуть групповой чат (удаляет себя из участников).
+  Future<bool> leaveGroupChat(String chatId) async {
+    try {
+      await _api.delete('/api/chats/$chatId/leave');
+      _chats.removeWhere((chat) => chat.id == chatId);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> updateChannelAvatar(String channelId, File avatarFile) async {
+    await _api.postMultipart(
+      '/api/channels/$channelId/settings',
+      fields: const {},
+      file: avatarFile,
+      fileField: 'avatar',
+    );
+    await refreshChannel(channelId);
+  }
+
+  /// Обновить название и/или описание канала.
+  Future<void> updateChannel(
+    String channelId, {
+    String? name,
+    String? description,
+  }) async {
+    await _api.postMultipart(
+      '/api/channels/$channelId/settings',
+      fields: {
+        if (name != null) 'name': name,
+        if (description != null) 'description': description,
+      },
+    );
+    await refreshChannel(channelId);
+  }
+
+  Future<void> addChannelMember(String channelId, String userId) async {
+    await _api.postJson('/api/channels/$channelId/members', {'userId': userId});
+    await refreshChannel(channelId);
+  }
+
+  Future<void> removeChannelMember(String channelId, String userId) async {
+    await _api.delete('/api/channels/$channelId/members/$userId');
+    await refreshChannel(channelId);
+  }
+
+  Future<void> addChannelAdmin(String channelId, String userId) async {
+    await _api.postJson('/api/channels/$channelId/admins', {'userId': userId});
+    await refreshChannel(channelId);
+  }
+
+  Future<void> removeChannelAdmin(String channelId, String userId) async {
+    await _api.delete('/api/channels/$channelId/admins/$userId');
+    await refreshChannel(channelId);
+  }
+
+  Future<void> banChannelUser(String channelId, String userId) async {
+    await _api.postJson('/api/channels/$channelId/bans', {'userId': userId});
+    await refreshChannel(channelId);
+  }
+
+  Future<void> deleteChannelComment(String channelId, String postId, String commentId) async {
+    await _api.delete('/api/channels/$channelId/posts/$postId/comments/$commentId');
+    await refreshChannel(channelId);
+  }
+
   Future<void> deleteMessage(String chatId, String messageId) async {
     await _api.delete('/api/chats/$chatId/messages/$messageId');
     final index = _chats.indexWhere((c) => c.id == chatId);
@@ -360,23 +550,32 @@ class PlantDataService extends ChangeNotifier {
     await refreshChannel(channelId);
   }
 
-  Future<int> buyCoins(int amount) async {
-    final result = await _api.postJson('/api/coins/buy', {'amount': amount});
-    final newCoins = result['coins'] as int;
-    if (_currentUser != null) {
-      _currentUser = _currentUser!.copyWith(coins: newCoins);
-      await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
-      notifyListeners();
-    }
-    return newCoins;
-  }
-
   Future<void> transferCoins(String toUserId, int amount) async {
     await _api.postJson('/api/coins/transfer', {'toUserId': toUserId, 'amount': amount});
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(coins: _currentUser!.coins - amount);
       await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
       notifyListeners();
+    }
+  }
+
+  /// Заблокировать пользователя в личном чёрном списке.
+  Future<void> blockUser(String userId) async {
+    await _api.postJson('/api/users/$userId/block', {});
+  }
+
+  /// Разблокировать пользователя.
+  Future<void> unblockUser(String userId) async {
+    await _api.delete('/api/users/$userId/block');
+  }
+
+  /// Узнать, заблокирован ли пользователь текущим пользователем.
+  Future<bool> isUserBlocked(String userId) async {
+    try {
+      final json = await _api.getJson('/api/users/$userId/block');
+      return json['blocked'] == true;
+    } catch (_) {
+      return false;
     }
   }
 

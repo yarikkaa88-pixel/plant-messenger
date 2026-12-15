@@ -29,6 +29,8 @@ class ApiClient {
   void setToken(String? token) => _token = token;
   String? get token => _token;
 
+  String? get lastError => null;
+
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         if (_token != null) 'Authorization': 'Bearer $_token',
@@ -110,8 +112,24 @@ class ApiClient {
         mediaType = MediaType('image', 'jpeg');
       } else if (ext == 'png') {
         mediaType = MediaType('image', 'png');
+      } else if (ext == 'webp') {
+        mediaType = MediaType('image', 'webp');
+      } else if (ext == 'gif') {
+        mediaType = MediaType('image', 'gif');
+      } else if (ext == 'bmp') {
+        mediaType = MediaType('image', 'bmp');
+      } else if (ext == 'heic' || ext == 'heif') {
+        mediaType = MediaType('image', 'heic');
       } else if (ext == 'mp4') {
         mediaType = MediaType('video', 'mp4');
+      } else if (ext == 'mov') {
+        mediaType = MediaType('video', 'quicktime');
+      } else if (ext == 'webm') {
+        mediaType = MediaType('video', 'webm');
+      } else {
+        // Fallback: без явного типа multer может отдать octet-stream,
+        // из-за чего бэкенд отклонял аватарки (image_required).
+        mediaType = MediaType('application', 'octet-stream');
       }
 
       request.files.add(await http.MultipartFile.fromPath(
@@ -171,6 +189,17 @@ class ApiClient {
       'wrong_password' => 'Неверный пароль',
       'nickname_taken' => 'Этот ник уже занят',
       'phone_taken' => 'Этот номер уже зарегистрирован',
+      'tag_taken' => 'Этот тег уже занят',
+      'invalid_tag' => 'Тег должен содержать только строчные английские буквы и цифры',
+      'channel_name_taken' => 'Канал с таким названием уже существует',
+      'empty_name' => 'Введите название канала',
+      'owner_cannot_leave' => 'Владелец не может покинуть свой канал',
+      'forbidden' => 'Недостаточно прав для этого действия',
+      'banned' => 'Вы заблокированы в этом канале',
+      'image_required' => 'Выберите файл изображения',
+      'not_found' => 'Не найдено',
+      'group_requires_three_users' => 'Для группового чата нужно минимум 3 участника',
+      'empty_content' => 'Пустое сообщение',
       _ => status == 401
           ? 'Ошибка авторизации'
           : 'Ошибка сервера ($status)',

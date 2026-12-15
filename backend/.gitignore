@@ -4,3 +4,7 @@ plant.db-wal
 plant.db-shm
 uploads/
 .env
+
+# Секреты Firebase — никогда не попадают в git
+firebase-service-account.json
+serviceAccountKey.json

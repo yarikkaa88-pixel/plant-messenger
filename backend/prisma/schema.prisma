@@ -10,9 +10,12 @@ datasource db {
 model User {
   id           String              @id @default(uuid())
   nickname     String              @unique
+  tag          String              @unique
   passwordHash String              @map("password_hash")
   phone        String              @unique
-  avatarColor  Int                 @default(4280399410) @map("avatar_color")
+  // Keep the default within PostgreSQL INTEGER range (ARGB 0xFF... values
+  // would overflow a signed 32-bit integer).
+  avatarColor  Int                 @default(2976562) @map("avatar_color")
   avatarPath   String?             @map("avatar_path")
   hidePhone    Boolean             @default(false) @map("hide_phone")
   createdAt    DateTime            @default(now()) @map("created_at")
@@ -22,14 +25,50 @@ model User {
   subscriptions ChannelSubscriber[]
   reactions    PostReaction[]
   comments     PostComment[]
+  channelAdmins ChannelAdmin[]
+  channelBans   ChannelBan[]
+  chatAdmins   ChatAdmin[]
+  blockedUsers BlockedUser[]    @relation("blocker")
+  blockedBy    BlockedUser[]    @relation("blocked")
+  pushTokens   PushToken[]
 
   @@map("users")
 }
 
+/// FCM-токен устройства пользователя. У одного пользователя их может быть
+/// несколько (телефон + планшет), поэтому уникален сам токен, а не пара.
+model PushToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+/// Блокировка пользователя пользователем (личный чёрный список).
+model BlockedUser {
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@map("blocked_users")
+}
+
 model Chat {
   id           String            @id @default(uuid())
+  name         String?
+  ownerId      String?           @map("owner_id")
+  avatarPath   String?           @map("avatar_path")
   createdAt    DateTime          @default(now()) @map("created_at")
   participants ChatParticipant[]
+  admins       ChatAdmin[]
   messages     Message[]
 
   @@map("chats")
@@ -64,12 +103,42 @@ model Channel {
   name        String
   description String              @default("")
   ownerId     String              @map("owner_id")
+  avatarPath  String?             @map("avatar_path")
   createdAt   DateTime            @default(now()) @map("created_at")
   owner       User                @relation("channel_owner", fields: [ownerId], references: [id], onDelete: Cascade)
   subscribers ChannelSubscriber[]
+  admins      ChannelAdmin[]
+  bans        ChannelBan[]
   posts       ChannelPost[]
 
   @@map("channels")
+}
+
+model ChatAdmin {
+  chatId String @map("chat_id")
+  userId String @map("user_id")
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([chatId, userId])
+  @@map("chat_admins")
+}
+
+model ChannelAdmin {
+  channelId String  @map("channel_id")
+  userId    String  @map("user_id")
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([channelId, userId])
+  @@map("channel_admins")
+}
+
+model ChannelBan {
+  channelId String  @map("channel_id")
+  userId    String  @map("user_id")
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([channelId, userId])
+  @@map("channel_bans")
 }
 
 model ChannelSubscriber {

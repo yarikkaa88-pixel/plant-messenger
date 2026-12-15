@@ -1,53 +1,192 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/plant_colors.dart';
+import '../theme/plant_typography.dart';
+import 'plant_glass.dart';
 
-class PlantInput extends StatelessWidget {
+/// Поле ввода PLANT в стиле Telegram: плоская серая заливка, скругление.
+class PlantInput extends StatefulWidget {
   const PlantInput({
     super.key,
     required this.hint,
     this.obscureText = false,
     this.keyboardType,
     this.controller,
+    this.icon,
+    this.textInputAction,
+    this.onSubmitted,
+    this.autofocus = false,
   });
 
   final String hint;
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextEditingController? controller;
+  final IconData? icon;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
+
+  @override
+  State<PlantInput> createState() => _PlantInputState();
+}
+
+class _PlantInputState extends State<PlantInput> {
+  final _focusNode = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (_focused != _focusNode.hasFocus) {
+      setState(() => _focused = _focusNode.hasFocus);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      style: GoogleFonts.nunito(
-        color: Colors.white,
-        fontWeight: FontWeight.w700,
-        fontSize: 15,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      decoration: BoxDecoration(
+        color: PlantColors.limeLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: _focused ? PlantColors.accent : Colors.transparent,
+          width: 1.4,
+        ),
       ),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: GoogleFonts.nunito(
-          color: Colors.white.withValues(alpha: 0.95),
-          fontWeight: FontWeight.w700,
-          fontSize: 14,
-          letterSpacing: 0.3,
-        ),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.12),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(28),
-          borderSide: const BorderSide(color: PlantColors.inputBorder, width: 2),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(28),
-          borderSide: const BorderSide(color: PlantColors.darkGreen, width: 2.5),
-        ),
+      child: Row(
+        children: [
+          if (widget.icon != null) ...[
+            Icon(
+              widget.icon,
+              size: 20,
+              color: _focused ? PlantColors.accentDeep : PlantColors.muted,
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focusNode,
+              obscureText: widget.obscureText,
+              keyboardType: widget.keyboardType,
+              textInputAction: widget.textInputAction,
+              onSubmitted: widget.onSubmitted,
+              autofocus: widget.autofocus,
+              cursorColor: PlantColors.accentDeep,
+              cursorRadius: const Radius.circular(2),
+              style: PlantText.body(size: 15.5, weight: FontWeight.w400),
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                hintStyle: PlantText.body(
+                  size: 15,
+                  color: PlantColors.muted,
+                  weight: FontWeight.w400,
+                ),
+                isDense: true,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// Поле с меткой сверху.
+class PlantLabeledInput extends StatelessWidget {
+  const PlantLabeledInput({
+    super.key,
+    required this.label,
+    required this.hint,
+    this.controller,
+    this.icon,
+    this.maxLines = 1,
+    this.keyboardType,
+    this.onSubmitted,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController? controller;
+  final IconData? icon;
+  final int maxLines;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 8, bottom: 7),
+          child: Text(
+            label.toUpperCase(),
+            style: PlantText.micro(color: PlantColors.forest, size: 11),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(
+            color: PlantColors.limeLight,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (icon != null) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Icon(icon, size: 19, color: PlantColors.muted),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  maxLines: maxLines,
+                  keyboardType: keyboardType,
+                  onSubmitted: onSubmitted,
+                  cursorColor: PlantColors.accentDeep,
+                  style: PlantText.body(size: 15.5, weight: FontWeight.w400),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: PlantText.body(
+                      size: 15,
+                      color: PlantColors.muted,
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+

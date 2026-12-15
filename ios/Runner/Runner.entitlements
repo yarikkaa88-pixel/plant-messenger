@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Включает APNs: без этого iOS не выдаёт device-токен, и FCM-токен не создаётся.
+	     В Xcode тот же результат даёт галочка Push Notifications в Signing & Capabilities. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

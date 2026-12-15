@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/plant_colors.dart';
+import '../theme/plant_typography.dart';
+import 'plant_glass.dart';
 
-class PlantSearchField extends StatelessWidget {
+/// Поле поиска в стиле Telegram: плоская серая «пилюля».
+class PlantSearchField extends StatefulWidget {
   const PlantSearchField({
     super.key,
     required this.hint,
@@ -16,26 +18,93 @@ class PlantSearchField extends StatelessWidget {
   final TextEditingController? controller;
 
   @override
+  State<PlantSearchField> createState() => _PlantSearchFieldState();
+}
+
+class _PlantSearchFieldState extends State<PlantSearchField> {
+  final _focusNode = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (_focused != _focusNode.hasFocus) {
+      setState(() => _focused = _focusNode.hasFocus);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.6)),
-        prefixIcon: const Icon(Icons.search, color: PlantColors.forest),
-        filled: true,
-        fillColor: PlantColors.listTile,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      decoration: BoxDecoration(
+        color: PlantColors.limeLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: _focused ? PlantColors.accent : Colors.transparent,
+          width: 1.2,
         ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.search_rounded,
+            size: 20,
+            color: PlantColors.muted,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focusNode,
+              onChanged: widget.onChanged,
+              cursorColor: PlantColors.accentDeep,
+              style: PlantText.body(size: 15, weight: FontWeight.w400),
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                hintStyle: PlantText.body(
+                  size: 15,
+                  color: PlantColors.muted,
+                  weight: FontWeight.w400,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+            ),
+          ),
+          if ((widget.controller?.text ?? '').isNotEmpty)
+            GestureDetector(
+              onTap: () {
+                widget.controller?.clear();
+                widget.onChanged('');
+              },
+              child: const Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: PlantColors.muted,
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
+/// Полоса эмодзи-реакций на стеклянных «пилюлях».
 class ReactionBar extends StatelessWidget {
   const ReactionBar({
     super.key,
@@ -61,21 +130,19 @@ class ReactionBar extends StatelessWidget {
           final mine = reactions[emoji]?.contains(currentUserId) ?? false;
           return GestureDetector(
             onTap: () => onReact(emoji),
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: mine ? PlantColors.header : PlantColors.listTile,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: mine ? PlantColors.header : PlantColors.forest.withValues(alpha: 0.2),
-                ),
+                color: mine ? PlantColors.accent : PlantColors.limeLight,
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
                 count > 0 ? '$emoji $count' : emoji,
-                style: GoogleFonts.nunito(
-                  fontSize: 14,
+                style: PlantText.body(
+                  size: 13.5,
                   color: mine ? Colors.white : PlantColors.darkGreen,
-                  fontWeight: FontWeight.w700,
+                  weight: FontWeight.w600,
                 ),
               ),
             ),
@@ -86,6 +153,7 @@ class ReactionBar extends StatelessWidget {
   }
 }
 
+/// Стеклянная панель ввода сообщения с кнопками вложений и отправки.
 class ChatInputBar extends StatelessWidget {
   const ChatInputBar({
     super.key,
@@ -102,94 +170,108 @@ class ChatInputBar extends StatelessWidget {
   final VoidCallback onAttachPhoto;
   final VoidCallback onAttachVideoCircle;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        4,
-        8,
-        8,
-        8 + MediaQuery.paddingOf(context).bottom,
-      ),
-      decoration: BoxDecoration(
-        color: PlantColors.listTile,
-        boxShadow: [
-          BoxShadow(
-            color: PlantColors.darkGreen.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
+  void _openAttachMenu(BuildContext context) {
+    showPlantSheet<void>(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.add_circle_outline, color: PlantColors.forest),
-            color: PlantColors.limeLight,
-            onSelected: (value) {
-              switch (value) {
-                case 'photo':
-                  onAttachPhoto();
-                case 'video':
-                  onAttachVideoCircle();
-                case 'file':
-                  onAttachFile();
-              }
+          PlantSheetAction(
+            icon: Icons.photo_library_rounded,
+            label: 'Фото',
+            subtitle: 'Отправить изображение',
+            onTap: () {
+              Navigator.of(context).pop();
+              onAttachPhoto();
             },
-            itemBuilder: (_) => [
-              _menuItem('photo', Icons.photo, 'Фото'),
-              _menuItem('video', Icons.videocam, 'Видеокружок'),
-              _menuItem('file', Icons.attach_file, 'Файл'),
-            ],
           ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText: 'Сообщение',
-                hintStyle: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.5)),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              onSubmitted: (_) => onSend(),
-            ),
+          PlantSheetAction(
+            icon: Icons.videocam_rounded,
+            label: 'Видеокружок',
+            subtitle: 'Записать видео-сообщение',
+            onTap: () {
+              Navigator.of(context).pop();
+              onAttachVideoCircle();
+            },
           ),
-          const SizedBox(width: 4),
-          Material(
-            color: PlantColors.header,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onSend,
-              child: const Padding(
-                padding: EdgeInsets.all(10),
-                child: Icon(Icons.send_rounded, color: Colors.white, size: 22),
-              ),
-            ),
+          PlantSheetAction(
+            icon: Icons.attach_file_rounded,
+            label: 'Файл',
+            subtitle: 'Прикрепить документ',
+            onTap: () {
+              Navigator.of(context).pop();
+              onAttachFile();
+            },
           ),
         ],
       ),
     );
   }
 
-  PopupMenuItem<String> _menuItem(String value, IconData icon, String label) {
-    return PopupMenuItem(
-      value: value,
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return Container(
+      padding: EdgeInsets.fromLTRB(10, 8, 10, 8 + bottomInset),
+      decoration: const BoxDecoration(
+        color: PlantColors.lime,
+        border: Border(
+          top: BorderSide(color: PlantColors.divider, width: 1),
+        ),
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Icon(icon, color: PlantColors.header, size: 20),
-          const SizedBox(width: 10),
-          Text(
-            label,
-            style: GoogleFonts.nunito(
-              fontWeight: FontWeight.w700,
-              color: PlantColors.darkGreen,
+          IconButton(
+            onPressed: () => _openAttachMenu(context),
+            icon: const Icon(Icons.attach_file_rounded, size: 24),
+            color: PlantColors.muted,
+          ),
+          const SizedBox(width: 2),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: PlantColors.limeLight,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: TextField(
+                controller: controller,
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 1,
+                maxLines: 5,
+                cursorColor: PlantColors.accentDeep,
+                style: PlantText.body(size: 15.5, weight: FontWeight.w400),
+                decoration: InputDecoration(
+                  hintText: 'Сообщение',
+                  hintStyle: PlantText.body(
+                    size: 15,
+                    color: PlantColors.muted,
+                    weight: FontWeight.w400,
+                  ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onSubmitted: (_) => onSend(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Material(
+            color: PlantColors.accent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onSend,
+              child: const SizedBox(
+                width: 46,
+                height: 46,
+                child: Icon(Icons.send_rounded, color: Colors.white, size: 21),
+              ),
             ),
           ),
         ],
@@ -197,3 +279,5 @@ class ChatInputBar extends StatelessWidget {
     );
   }
 }
+
+

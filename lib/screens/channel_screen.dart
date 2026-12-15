@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,8 +13,14 @@ import '../models/plant_channel.dart';
 import '../models/plant_message.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
-import '../widgets/message_bubble.dart' hide _MessageContent, _PhotoContent, _FileContent;
+import '../theme/plant_typography.dart';
+import '../widgets/message_bubble.dart';
+import '../widgets/plant_avatar.dart';
+import '../widgets/plant_background.dart';
+import '../widgets/plant_button.dart';
+import '../widgets/plant_glass.dart';
 import '../widgets/plant_search_field.dart';
+import 'channel_profile_screen.dart';
 
 class ChannelScreen extends StatefulWidget {
   const ChannelScreen({super.key, required this.channelId});
@@ -56,6 +65,12 @@ class _ChannelScreenState extends State<ChannelScreen> {
     return channel.isOwner(_data.currentUserId!);
   }
 
+  bool get _canModerate {
+    final channel = _channel;
+    final userId = _data.currentUserId;
+    return channel != null && userId != null && channel.canModerate(userId);
+  }
+
   bool get _isSubscribed {
     final channel = _channel;
     if (channel == null) return false;
@@ -95,14 +110,230 @@ class _ChannelScreenState extends State<ChannelScreen> {
     );
   }
 
-  Future<void> _subscribe() async {
-    await _data.subscribeToChannel(widget.channelId);
+  Future<void> _showError(Object e) {
+    if (!mounted) return Future.value();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Вы подписались на канал', style: GoogleFonts.nunito()),
-        backgroundColor: PlantColors.header,
+        content: Text('Ошибка: $e', style: GoogleFonts.nunito()),
+        backgroundColor: Colors.red,
       ),
     );
+    return Future.value();
+  }
+
+  Future<void> _subscribe() async {
+    try {
+      await _data.subscribeToChannel(widget.channelId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Вы подписались на канал', style: GoogleFonts.nunito()),
+          backgroundColor: PlantColors.header,
+        ),
+      );
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    String? path;
+    try {
+      try {
+        final image = await _picker.pickImage(source: ImageSource.gallery);
+        path = image?.path;
+      } catch (_) {
+        // image_picker может не работать на некоторых платформах —
+        // используем file_picker как запасной вариант
+        final result = await FilePicker.platform.pickFiles(type: FileType.image);
+        path = result?.files.single.path;
+      }
+      if (path == null) return;
+      await _data.updateChannelAvatar(widget.channelId, File(path));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Аватар канала обновлён', style: GoogleFonts.nunito()),
+          backgroundColor: PlantColors.header,
+        ),
+      );
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _addAdmin() async {
+    final queryController = TextEditingController();
+    var users = <dynamic>[];
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Добавить администратора'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: queryController,
+                  autofocus: true,
+                  decoration: const InputDecoration(hintText: 'Имя пользователя'),
+                  onChanged: (value) async {
+                    final found = await _data.searchUsers(value);
+                    if (context.mounted) setDialogState(() => users = found);
+                  },
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: users.length,
+                    itemBuilder: (_, index) {
+                      final user = users[index];
+                      return ListTile(
+                        title: Text('${user.nickname} @${user.tag}'),
+                        onTap: () async {
+                          await _data.addChannelAdmin(widget.channelId, user.id);
+                          if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена'))],
+        ),
+      ),
+    );
+    queryController.dispose();
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ChannelProfileScreen(channelId: widget.channelId),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _leaveChannel() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Выйти из канала?'),
+        content: const Text('Вы отпишетесь от обновлений канала.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: PlantColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Выйти'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _data.leaveChannel(widget.channelId);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _deleteChannel() async {
+    // Подтверждение удаления канала
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить канал?'),
+        content: const Text('Канал, его посты и подписчики будут удалены безвозвратно.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _data.deleteChannel(widget.channelId);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _showChannelSettings() async {
+    await showPlantSheet<void>(
+      context,
+      isScrollControlled: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_isOwner)
+            PlantSheetAction(
+              icon: Icons.image_outlined,
+              label: 'Изменить аватар канала',
+              subtitle: 'Загрузить новое фото',
+              onTap: () async {
+                Navigator.pop(context);
+                await _changeAvatar();
+              },
+            ),
+          if (!_isOwner)
+            PlantSheetAction(
+              icon: Icons.logout_rounded,
+              label: 'Выйти из канала',
+              subtitle: 'Отписаться от обновлений',
+              onTap: () async {
+                Navigator.pop(context);
+                await _leaveChannel();
+              },
+            ),
+          if (_canModerate)
+            PlantSheetAction(
+              icon: Icons.delete_outline_rounded,
+              label: 'Удалить канал',
+              subtitle: 'Безвозвратно удалить канал',
+              danger: true,
+              onTap: () async {
+                Navigator.pop(context);
+                await _deleteChannel();
+              },
+            ),
+          if (_isOwner)
+            PlantSheetAction(
+              icon: Icons.admin_panel_settings_outlined,
+              label: 'Добавить администратора',
+              subtitle: 'Выдать права модератора',
+              onTap: () async {
+                Navigator.pop(context);
+                await _addAdmin();
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _moderateComment(ChannelPost post, ChannelComment comment, String action) async {
+    if (action == 'delete') {
+      await _data.deleteChannelComment(widget.channelId, post.id, comment.id);
+    } else {
+      await _data.banChannelUser(widget.channelId, comment.userId);
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _showComments(ChannelPost post) async {
@@ -110,10 +341,8 @@ class _ChannelScreenState extends State<ChannelScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: PlantColors.chatBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
+      barrierColor: PlantColors.darkGreen.withValues(alpha: 0.22),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
@@ -131,107 +360,131 @@ class _ChannelScreenState extends State<ChannelScreen> {
                 minChildSize: 0.4,
                 maxChildSize: 0.9,
                 builder: (_, scrollController) {
-                  return Column(
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(top: 12, bottom: 8),
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: PlantColors.forest.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      Text(
-                        'Комментарии',
-                        style: GoogleFonts.nunito(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
-                          color: PlantColors.darkGreen,
-                        ),
-                      ),
-                      Expanded(
-                        child: currentPost.comments.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'Пока нет комментариев',
-                                  style: GoogleFonts.nunito(
-                                    color: PlantColors.forest.withValues(alpha: 0.5),
+                  return Container(
+                    decoration: const BoxDecoration(
+                      color: PlantColors.lime,
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(14)),
+                    ),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        const GlassSheetHandle(),
+                        Text('Комментарии', style: PlantText.title(size: 17)),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: currentPost.comments.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'Пока нет комментариев',
+                                    style: PlantText.body(
+                                      color: PlantColors.muted,
+                                      weight: FontWeight.w700,
+                                    ),
                                   ),
+                                )
+                              : ListView.builder(
+                                  controller: scrollController,
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: currentPost.comments.length,
+                                  itemBuilder: (_, i) {
+                                    final c = currentPost.comments[i];
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: PlantColors.limeLight,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  c.userName,
+                                                  style: PlantText.title(
+                                                    size: 14.5,
+                                                    color: PlantColors.accentDeep,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (_canModerate && c.userId != _data.currentUserId)
+                                                PopupMenuButton<String>(
+                                                  icon: const Icon(Icons.more_vert_rounded,
+                                                      size: 18, color: PlantColors.muted),
+                                                  onSelected: (action) async {
+                                                    await _moderateComment(currentPost, c, action);
+                                                    setModalState(() {});
+                                                  },
+                                                  itemBuilder: (_) => const [
+                                                    PopupMenuItem(value: 'delete', child: Text('Удалить комментарий')),
+                                                    PopupMenuItem(value: 'ban', child: Text('Заблокировать в канале')),
+                                                  ],
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            c.text,
+                                            style: PlantText.body(size: 14.5),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
-                              )
-                            : ListView.builder(
-                                controller: scrollController,
-                                padding: const EdgeInsets.all(16),
-                                itemCount: currentPost.comments.length,
-                                itemBuilder: (_, i) {
-                                  final c = currentPost.comments[i];
-                                  return Container(
-                                    margin: const EdgeInsets.only(bottom: 10),
-                                    padding: const EdgeInsets.all(12),
+                        ),
+                        if (_isSubscribed)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14),
                                     decoration: BoxDecoration(
-                                      color: PlantColors.listTile,
-                                      borderRadius: BorderRadius.circular(14),
+                                      color: PlantColors.limeLight,
+                                      borderRadius: BorderRadius.circular(20),
                                     ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          c.userName,
-                                          style: GoogleFonts.nunito(
-                                            fontWeight: FontWeight.w800,
-                                            color: PlantColors.header,
-                                          ),
+                                    child: TextField(
+                                      controller: commentController,
+                                      cursorColor: PlantColors.accentDeep,
+                                      style: PlantText.body(size: 15, weight: FontWeight.w400),
+                                      decoration: InputDecoration(
+                                        hintText: 'Комментарий...',
+                                        hintStyle: PlantText.body(
+                                          size: 15,
+                                          color: PlantColors.muted,
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          c.text,
-                                          style: GoogleFonts.nunito(
-                                            color: PlantColors.darkGreen,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                      if (_isSubscribed)
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: commentController,
-                                  decoration: InputDecoration(
-                                    hintText: 'Комментарий...',
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(22),
-                                      borderSide: BorderSide.none,
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              IconButton(
-                                onPressed: () async {
-                                  if (commentController.text.trim().isEmpty) return;
-                                  await _data.addComment(
-                                    channelId: widget.channelId,
-                                    postId: post.id,
-                                    text: commentController.text,
-                                  );
-                                  commentController.clear();
-                                  setModalState(() {});
-                                },
-                                icon: const Icon(Icons.send, color: PlantColors.header),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                _SendButton(
+                                  onTap: () async {
+                                    if (commentController.text.trim().isEmpty) return;
+                                    await _data.addComment(
+                                      channelId: widget.channelId,
+                                      postId: post.id,
+                                      text: commentController.text,
+                                    );
+                                    commentController.clear();
+                                    setModalState(() {});
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               ),
@@ -252,90 +505,135 @@ class _ChannelScreenState extends State<ChannelScreen> {
 
     return Scaffold(
       backgroundColor: PlantColors.chatBg,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: PlantColors.header,
-        foregroundColor: Colors.white,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              channel.name,
-              style: GoogleFonts.nunito(fontWeight: FontWeight.w800, fontSize: 16),
+        backgroundColor: PlantColors.lime,
+        foregroundColor: PlantColors.darkGreen,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shape: const Border(
+          bottom: BorderSide(color: PlantColors.divider, width: 1),
+        ),
+        titleSpacing: 0,
+        title: InkWell(
+          onTap: _openProfile,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PlantAvatar.forChannel(channel, radius: 18),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(channel.name, style: PlantText.header(size: 16)),
+                      Text(
+                        '${channel.subscriberIds.length} подписчиков',
+                        style: PlantText.caption(
+                            size: 12, color: PlantColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            Text(
-              '${channel.subscriberIds.length} подписчиков',
-              style: GoogleFonts.nunito(
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.85),
-              ),
-            ),
-          ],
+          ),
         ),
         actions: [
+          if (_isSubscribed && !_isOwner)
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              color: PlantColors.accent,
+              tooltip: 'Выйти из канала',
+              onPressed: _leaveChannel,
+            ),
           if (!_isSubscribed)
-            TextButton(
-              onPressed: _subscribe,
-              child: Text(
-                'Подписаться',
-                style: GoogleFonts.nunito(
-                  color: PlantColors.lime,
-                  fontWeight: FontWeight.w800,
-                ),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: PlantPillButton(
+                label: 'Подписаться',
+                icon: Icons.add_rounded,
+                onPressed: _subscribe,
               ),
             ),
+          const SizedBox(width: 6),
         ],
       ),
-      body: Column(
-        children: [
-          if (channel.description.isNotEmpty)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: PlantColors.listTile,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                channel.description,
-                style: GoogleFonts.nunito(color: PlantColors.darkGreen),
-              ),
-            ),
-          Expanded(
-            child: channel.posts.isEmpty
-                ? Center(
-                    child: Text(
-                      _isOwner ? 'Опубликуйте первый пост' : 'Пока нет постов',
-                      style: GoogleFonts.nunito(
-                        color: PlantColors.forest.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: channel.posts.length,
-                    itemBuilder: (context, index) {
-                      final post = channel.posts[index];
-                      return _ChannelPostCard(
-                        post: post,
-                        currentUserId: _data.currentUserId!,
-                        onReact: (emoji) => _data.toggleReaction(
-                          channelId: widget.channelId,
-                          postId: post.id,
-                          emoji: emoji,
+      body: PlantBackground(
+        gradient: PlantColors.chatAurora,
+        child: Column(
+          children: [
+            if (channel.description.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  kToolbarHeight + MediaQuery.paddingOf(context).top + 12,
+                  12,
+                  0,
+                ),
+                child: PlantGlass(
+                  width: double.infinity,
+                  radius: 12,
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      PlantAvatar.forChannel(channel, radius: 22),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          channel.description,
+                          style: PlantText.body(size: 14.5, height: 1.35),
                         ),
-                        onComments: () => _showComments(post),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-          ),
-          if (_isOwner) _OwnerPostBar(
-            controller: _postController,
-            onPostText: _postText,
-            onPostPhoto: _postPhoto,
-            onPostVideo: _postVideoCircle,
-          ),
-        ],
+                ),
+              )
+            else
+              SizedBox(
+                height: kToolbarHeight + MediaQuery.paddingOf(context).top + 6,
+              ),
+            Expanded(
+              child: channel.posts.isEmpty
+                  ? Center(
+                      child: Text(
+                        _isOwner ? 'Опубликуйте первый пост' : 'Пока нет постов',
+                        style: PlantText.body(
+                          color: PlantColors.muted,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      itemCount: channel.posts.length,
+                      itemBuilder: (context, index) {
+                        final post = channel.posts[index];
+                        return _ChannelPostCard(
+                          post: post,
+                          currentUserId: _data.currentUserId!,
+                          onReact: (emoji) => _data.toggleReaction(
+                            channelId: widget.channelId,
+                            postId: post.id,
+                            emoji: emoji,
+                          ),
+                          onComments: () => _showComments(post),
+                        );
+                      },
+                    ),
+            ),
+            if (_isOwner)
+              _OwnerPostBar(
+                controller: _postController,
+                onPostText: _postText,
+                onPostPhoto: _postPhoto,
+                onPostVideo: _postVideoCircle,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -356,59 +654,78 @@ class _ChannelPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+    return PlantGlass(
+      margin: const EdgeInsets.only(bottom: 10),
+      radius: 12,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: PlantColors.listTile),
-        boxShadow: [
-          BoxShadow(
-            color: PlantColors.darkGreen.withValues(alpha: 0.06),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _PostContent(post: post),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           ReactionBar(
             reactions: post.reactions,
             currentUserId: currentUserId,
             onReact: onReact,
           ),
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: onComments,
-            child: Row(
-              children: [
-                const Icon(Icons.chat_bubble_outline, size: 18, color: PlantColors.forest),
-                const SizedBox(width: 6),
-                Text(
-                  '${post.comments.length} комментариев',
-                  style: GoogleFonts.nunito(
-                    fontWeight: FontWeight.w700,
-                    color: PlantColors.forest,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onComments,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.chat_bubble_outline_rounded,
+                            size: 18, color: PlantColors.accentDeep),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${post.comments.length} комментариев',
+                          style: PlantText.caption(
+                            size: 13.5,
+                            color: PlantColors.accentDeep,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              PlantDataService.formatTime(post.sentAt),
-              style: GoogleFonts.nunito(
-                fontSize: 11,
-                color: PlantColors.forest.withValues(alpha: 0.6),
               ),
-            ),
+              Text(
+                PlantDataService.formatTime(post.sentAt),
+                style: PlantText.micro(size: 11),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Круглая кнопка отправки (градиент + тень).
+class _SendButton extends StatelessWidget {
+  const _SendButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: PlantColors.accent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: const SizedBox(
+          width: 46,
+          height: 46,
+          child: Icon(Icons.send_rounded, color: Colors.white, size: 20),
+        ),
       ),
     );
   }
@@ -552,68 +869,65 @@ class _OwnerPostBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        8,
-        8,
-        8,
-        8 + MediaQuery.paddingOf(context).bottom,
+      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + bottomInset),
+      decoration: const BoxDecoration(
+        color: PlantColors.lime,
+        border: Border(top: BorderSide(color: PlantColors.divider, width: 1)),
       ),
-      decoration: BoxDecoration(
-        color: PlantColors.listTile,
-        border: Border(top: BorderSide(color: PlantColors.forest.withValues(alpha: 0.1))),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            'Публикация (владелец)',
-            style: GoogleFonts.nunito(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: PlantColors.header,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.add_circle_outline, color: PlantColors.forest),
-                color: PlantColors.limeLight,
-                onSelected: (v) {
-                  switch (v) {
-                    case 'photo':
-                      onPostPhoto();
-                    case 'video':
-                      onPostVideo();
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'photo', child: Text('📷 Фото')),
-                  const PopupMenuItem(value: 'video', child: Text('⭕ Видеокружок')),
-                ],
-              ),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  decoration: InputDecoration(
-                    hintText: 'Новый пост...',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onSubmitted: (_) => onPostText(),
-                ),
-              ),
-              IconButton(
-                onPressed: onPostText,
-                icon: const Icon(Icons.send, color: PlantColors.header),
-              ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.add_circle_outline_rounded,
+                color: PlantColors.accent),
+            color: PlantColors.lime,
+            onSelected: (v) {
+              switch (v) {
+                case 'photo':
+                  onPostPhoto();
+                case 'video':
+                  onPostVideo();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'photo', child: Text('📷 Фото')),
+              PopupMenuItem(value: 'video', child: Text('⭕ Видеокружок')),
             ],
           ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: PlantColors.limeLight,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: TextField(
+                controller: controller,
+                cursorColor: PlantColors.accentDeep,
+                style: PlantText.body(size: 15, weight: FontWeight.w400),
+                decoration: InputDecoration(
+                  hintText: 'Новый пост...',
+                  hintStyle: PlantText.body(
+                    size: 15,
+                    color: PlantColors.muted,
+                    weight: FontWeight.w400,
+                  ),
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onSubmitted: (_) => onPostText(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _SendButton(onTap: onPostText),
         ],
       ),
     );

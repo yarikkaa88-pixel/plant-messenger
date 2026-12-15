@@ -6,6 +6,7 @@ class PlantUser {
   const PlantUser({
     required this.id,
     required this.nickname,
+    required this.tag,
     required this.phone,
     this.avatarColor = 0xFF2D6B32,
     this.online = false,
@@ -16,6 +17,7 @@ class PlantUser {
 
   final String id;
   final String nickname;
+  final String tag;
   final String phone;
   final int avatarColor;
   final bool online;
@@ -28,6 +30,7 @@ class PlantUser {
   Map<String, dynamic> toJson() => {
         'id': id,
         'nickname': nickname,
+        'tag': tag,
         'phone': phone,
         'avatarColor': avatarColor,
         'online': online,
@@ -39,6 +42,7 @@ class PlantUser {
   factory PlantUser.fromJson(Map<String, dynamic> json) => PlantUser(
         id: json['id'] as String,
         nickname: json['nickname'] as String,
+        tag: json['tag'] as String? ?? json['nickname'] as String,
         phone: json['phone'] as String,
         avatarColor: json['avatarColor'] as int? ?? 0xFF2D6B32,
         online: json['online'] as bool? ?? false,
@@ -56,6 +60,7 @@ class PlantUser {
       PlantUser(
         id: id,
         nickname: nickname,
+        tag: tag,
         phone: phone,
         avatarColor: avatarColor,
         online: online ?? this.online,

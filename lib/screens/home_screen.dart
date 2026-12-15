@@ -1,6 +1,7 @@
-import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,17 +10,26 @@ import '../models/plant_channel.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
 import '../models/plant_user.dart';
+import '../services/notification_service.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
-import '../widgets/default_avatar.dart';
+import '../theme/plant_typography.dart';
+import '../widgets/plant_avatar.dart';
+import '../widgets/plant_background.dart';
+import '../widgets/plant_button.dart';
+import '../widgets/plant_glass.dart';
 import '../widgets/plant_search_field.dart';
 import 'channel_screen.dart';
 import 'chat_screen.dart';
 import 'create_channel_screen.dart';
-import 'search_channels_screen.dart';
-import 'search_people_screen.dart';
-import 'welcome_screen.dart';
+import 'user_profile_screen.dart';
 
+import 'welcome_screen.dart';
+import 'search_people_screen.dart';
+import 'search_channels_screen.dart';
+
+
+/// Главный экран PLANT в стиле Telegram: шапка, поиск, списки, навигация.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -30,33 +40,94 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 2;
   int _chatSubTab = 0;
-  String _chatFilter = '';
+
+  final _searchController = TextEditingController();
+  String _search = '';
+  StreamSubscription<String>? _notificationSub;
 
   @override
   void initState() {
     super.initState();
     PlantDataService.instance.addListener(_onDataChanged);
     PlantDataService.instance.refreshAll();
+    _searchController.addListener(_onSearchChanged);
+    _notificationSub =
+        NotificationService.instance.onOpenChat.listen(_openFromNotification);
   }
 
   @override
   void dispose() {
     PlantDataService.instance.removeListener(_onDataChanged);
+    _searchController.dispose();
+    _notificationSub?.cancel();
     super.dispose();
   }
 
-  void _onDataChanged() => setState(() {});
+  /// Открыть чат или канал, на уведомление о котором нажал пользователь.
+  Future<void> _openFromNotification(String targetId) async {
+    if (!mounted) return;
+    final data = PlantDataService.instance;
+
+    if (data.getChatById(targetId) != null) {
+      setState(() => _tab = 2);
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(chatId: targetId),
+        ),
+      );
+      return;
+    }
+
+    if (data.getChannelById(targetId) != null) {
+      setState(() => _tab = 2);
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ChannelScreen(channelId: targetId),
+        ),
+      );
+      return;
+    }
+
+    // Уведомление пришло раньше, чем загрузились данные — обновимся и попробуем снова.
+    try {
+      await data.refreshAll();
+    } catch (_) {}
+    if (!mounted) return;
+    if (data.getChatById(targetId) != null) {
+      await _openFromNotification(targetId);
+    }
+  }
+
+  void _onDataChanged() {
+    setState(() {});
+  }
+
+  void _onSearchChanged() {
+    setState(() {
+      _search = _searchController.text;
+    });
+  }
+
+  Widget _showCreateChannel() {
+    return const CreateChannelScreen();
+  }
+
+
 
   @override
   Widget build(BuildContext context) {
     final data = PlantDataService.instance;
     final chats = data.myChats.where((chat) {
-      if (_chatFilter.isEmpty) return true;
+      if (_search.isEmpty) return true;
+      final q = _search.toLowerCase();
+      // Групповые чаты ищем по названию
+      if (chat.name?.toLowerCase().contains(q) == true) return true;
       final otherId = chat.otherUserId(data.currentUserId!);
       final user = otherId == null ? null : data.getUserById(otherId);
       if (user == null) return false;
-      final q = _chatFilter.toLowerCase();
-      return user.nickname.toLowerCase().contains(q) ||
+      return user.tag.toLowerCase().contains(q) ||
           user.phone.contains(q);
     }).toList();
 
@@ -70,136 +141,158 @@ class _HomeScreenState extends State<HomeScreen> {
     };
 
     return Scaffold(
-      backgroundColor: PlantColors.chatBg,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-              child: Row(
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.playfairDisplay(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      color: PlantColors.header,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (_tab == 0 || _tab == 2)
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SearchPeopleScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.person_add_alt_1),
-                      color: PlantColors.header,
-                      tooltip: 'Найти человека',
-                    ),
-                  if (_tab == 2 && _chatSubTab == 1)
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SearchChannelsScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.search),
-                      color: PlantColors.header,
-                      tooltip: 'Найти канал',
-                    ),
-                  if (_tab == 2 && _chatSubTab == 1)
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const CreateChannelScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.add),
-                      color: PlantColors.header,
-                      tooltip: 'Создать канал',
-                    ),
-                ],
-              ),
-            ),
-            if (_tab == 2)
+      backgroundColor: Colors.transparent,
+      extendBody: true,
+      body: PlantBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SegmentedButton<int>(
-                  style: ButtonStyle(
-                    backgroundColor: MaterialStateProperty.resolveWith((states) {
-                      if (states.contains(MaterialState.selected)) {
-                        return PlantColors.header.withValues(alpha: 0.15);
-                      }
-                      return PlantColors.listTile;
-                    }),
-                    foregroundColor: MaterialStateProperty.all(PlantColors.darkGreen),
-                  ),
-                  segments: const [
-                    ButtonSegment(value: 0, icon: Icon(Icons.chat_bubble_outline), label: Text('Чаты')),
-                    ButtonSegment(value: 1, icon: Icon(Icons.campaign_outlined), label: Text('Каналы')),
+                padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: PlantText.display(size: 24),
+                      ),
+                    ),
+                    if (_tab == 0 || _tab == 2)
+                      IconButton(
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        color: PlantColors.accent,
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SearchPeopleScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    if (_tab == 2 && _chatSubTab == 1) ...[
+                      IconButton(
+                        icon: const Icon(Icons.search_rounded),
+                        color: PlantColors.accent,
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SearchChannelsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_rounded),
+                        color: PlantColors.accent,
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => _showCreateChannel(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    if (_tab == 2 && _chatSubTab == 0)
+                      IconButton(
+                        icon: const Icon(Icons.group_add_rounded),
+                        color: PlantColors.accent,
+                        onPressed: () => _showCreateGroupDialog(context),
+                      ),
                   ],
-                  selected: {_chatSubTab},
-                  onSelectionChanged: (value) => setState(() => _chatSubTab = value.first),
                 ),
               ),
-            if (_tab == 2 && _chatSubTab == 0)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                 child: PlantSearchField(
-                  hint: 'Поиск по нику или номеру',
-                  onChanged: (v) => setState(() => _chatFilter = v),
+                  controller: _searchController,
+                  hint: _tab == 0
+                      ? 'Поиск по нику или номеру'
+                      : (_tab == 2 && _chatSubTab == 0
+                          ? 'Поиск по чатам и участникам'
+                          : 'Поиск по каналам'),
+                  onChanged: (v) => setState(() => _search = v.trim()),
                 ),
               ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: switch (_tab) {
-                0 => _ContactsList(contacts: contacts),
-                1 => _CallsList(chats: chats),
-                2 => _chatSubTab == 0
-                    ? _ChatsList(chats: chats)
-                    : _ChannelsList(channels: channels),
-                _ => _ProfileTab(user: data.currentUser),
-              },
-            ),
-          ],
+              if (_tab == 2)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: _SubTabSwitch(
+                    index: _chatSubTab,
+                    onChanged: (value) => setState(() => _chatSubTab = value),
+                  ),
+                ),
+              if (_tab == 2 && _chatSubTab == 0 && _search.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.search_rounded,
+                          color: PlantColors.forest, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Поиск: "$_search"',
+                          style: PlantText.caption(size: 13.5),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _search = '');
+                        },
+                        child: Text(
+                          'Сбросить',
+                          style: PlantText.caption(
+                            size: 13,
+                            color: PlantColors.accentDeep,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: switch (_tab) {
+                  0 => _ContactsList(contacts: contacts),
+                  1 => _CallsList(chats: chats),
+                  2 => _chatSubTab == 0
+                      ? _ChatsList(chats: chats)
+                      : _ChannelsList(channels: channels),
+                  _ => _ProfileTab(user: data.currentUser),
+                },
+              ),
+            ],
+          ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: PlantColors.listTile,
-        indicatorColor: PlantColors.header.withValues(alpha: 0.2),
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.contacts_outlined),
-            selectedIcon: Icon(Icons.contacts, color: PlantColors.header),
+      bottomNavigationBar: PlantNavBar(
+        index: _tab,
+        onChanged: (i) => setState(() => _tab = i),
+        items: const [
+          PlantNavItem(
+            icon: Icons.contacts_outlined,
+            selectedIcon: Icons.contacts,
             label: 'Контакты',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.call_outlined),
-            selectedIcon: Icon(Icons.call, color: PlantColors.header),
+          PlantNavItem(
+            icon: Icons.call_outlined,
+            selectedIcon: Icons.call,
             label: 'Звонки',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble, color: PlantColors.header),
+          PlantNavItem(
+            icon: Icons.chat_bubble_outline,
+            selectedIcon: Icons.chat_bubble,
             label: 'Чаты',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: PlantColors.header),
+          PlantNavItem(
+            icon: Icons.person_outline,
+            selectedIcon: Icons.person,
             label: 'Профиль',
           ),
         ],
@@ -207,10 +300,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+
   List<_ContactItem> _extractContacts(List<PlantChat> chats, PlantDataService data) {
     final ids = <String>{};
     final contacts = <_ContactItem>[];
     for (final chat in chats) {
+      if (chat.participantIds.length > 2) continue;
       final otherId = chat.otherUserId(data.currentUserId!);
       if (otherId == null || ids.contains(otherId)) continue;
       final user = data.getUserById(otherId);
@@ -219,6 +314,26 @@ class _HomeScreenState extends State<HomeScreen> {
       contacts.add(_ContactItem(user: user, chatId: chat.id));
     }
     return contacts;
+  }
+
+  Future<void> _showCreateGroupDialog(BuildContext context) async {
+    final name = TextEditingController();
+    final query = TextEditingController();
+    final selected = <String>{};
+    var users = <PlantUser>[];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
+        title: const Text('Новая группа'),
+        content: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Название группы')),
+          TextField(controller: query, decoration: const InputDecoration(labelText: 'Добавить участников'), onChanged: (v) async { final found = await PlantDataService.instance.searchUsers(v); if (ctx.mounted) setState(() => users = found); }),
+          SizedBox(height: 180, child: ListView(children: users.map((u) => CheckboxListTile(value: selected.contains(u.id), title: Text(u.nickname), onChanged: (v) { setState(() { if (v == true) { selected.add(u.id); } else { selected.remove(u.id); } }); })).toList())),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')), FilledButton(onPressed: () async { if (name.text.trim().isEmpty || selected.length < 2) return; try { final chat = await PlantDataService.instance.createGroupChat(name: name.text, userIds: selected.toList()); if (ctx.mounted) { Navigator.pop(ctx); Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id))); } } catch (e) { if (ctx.mounted) { Navigator.pop(ctx); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e', style: GoogleFonts.nunito()), backgroundColor: Colors.red)); } } }, child: const Text('Создать'))],
+      )),
+    );
+    name.dispose(); query.dispose();
   }
 }
 
@@ -240,41 +355,42 @@ class _ContactsList extends StatelessWidget {
       return Center(
         child: Text(
           'Контакты появятся после переписки',
-          style: GoogleFonts.nunito(
-            color: PlantColors.forest,
-            fontWeight: FontWeight.w700,
-          ),
+          style: PlantText.body(color: PlantColors.forest, weight: FontWeight.w700),
         ),
       );
     }
 
     return ListView.separated(
+      padding: const EdgeInsets.only(bottom: 90),
       itemCount: contacts.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, color: Color(0x331A4A1A)),
+      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
       itemBuilder: (context, index) {
         final item = contacts[index];
         final user = item.user;
-        return ListTile(
+        return _GlassListTile(
+          avatar: PlantAvatar.forUser(user, radius: 25),
+          title: user.nickname,
+          subtitle: '@${user.tag}',
+          trailing: PlantPillButton(
+            label: 'Чат',
+            icon: Icons.chat_bubble_rounded,
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatScreen(chatId: item.chatId),
+                ),
+              );
+            },
+          ),
           onTap: () {
             Navigator.push(
               context,
-              MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: item.chatId)),
+              MaterialPageRoute<void>(
+                builder: (_) => UserProfileScreen(user: user),
+              ),
             );
           },
-          leading: CircleAvatar(
-            radius: 25,
-            backgroundImage: user.avatarProvider(),
-            backgroundColor: Colors.transparent,
-          ),
-          title: Text(
-            user.nickname,
-            style: GoogleFonts.nunito(fontWeight: FontWeight.w800, color: PlantColors.darkGreen),
-          ),
-          subtitle: Text(
-            user.phone,
-            style: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.8)),
-          ),
-          trailing: Icon(Icons.chevron_right, color: PlantColors.forest.withValues(alpha: 0.7)),
         );
       },
     );
@@ -293,47 +409,35 @@ class _CallsList extends StatelessWidget {
       return Center(
         child: Text(
           'История звонков пока пустая',
-          style: GoogleFonts.nunito(
-            color: PlantColors.forest,
-            fontWeight: FontWeight.w700,
-          ),
+          style: PlantText.body(color: PlantColors.forest, weight: FontWeight.w700),
         ),
       );
     }
 
+    final items = chats.where((chat) => chat.isGroup ||
+        chat.otherUserId(data.currentUserId!) != null).toList();
+
     return ListView.separated(
-      itemCount: chats.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, color: Color(0x331A4A1A)),
+      padding: const EdgeInsets.only(bottom: 90),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
       itemBuilder: (context, index) {
-        final chat = chats[index];
+        final chat = items[index];
+        final isGroup = chat.isGroup;
         final otherId = chat.otherUserId(data.currentUserId!);
         final user = otherId == null ? null : data.getUserById(otherId);
-        if (user == null) return const SizedBox.shrink();
-        return ListTile(
-          leading: CircleAvatar(
-            radius: 25,
-            backgroundImage: user.avatarProvider(),
-            backgroundColor: Colors.transparent,
-          ),
-          title: Text(
-            user.nickname,
-            style: GoogleFonts.nunito(fontWeight: FontWeight.w800, color: PlantColors.darkGreen),
-          ),
-          subtitle: Text(
-            'Недавний звонок',
-            style: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.8)),
-          ),
-          trailing: Container(
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: PlantColors.listTile,
-            ),
-            child: IconButton(
-              onPressed: () {},
-              icon: const Icon(Icons.call, color: PlantColors.header),
-              tooltip: 'Позвонить',
-            ),
-          ),
+        final last = chat.lastMessage;
+        return _GlassListTile(
+          avatar: isGroup
+              ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 25)
+              : PlantAvatar.forUser(user, radius: 25),
+          title: isGroup
+              ? (chat.name ?? 'Групповой чат')
+              : (user?.nickname ?? 'Пользователь'),
+          subtitle: isGroup ? 'Групповой чат' : '@${user?.tag ?? ''}',
+          trailing: last == null
+              ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
+              : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
         );
       },
     );
@@ -355,22 +459,65 @@ class _ProfileTabState extends State<_ProfileTab> {
   @override
   void initState() {
     super.initState();
-    _hidePhone = widget.user?.hidePhone ?? false;
+    _hidePhone = PlantDataService.instance.currentUser?.hidePhone ?? false;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfileTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user != widget.user) {
+      _hidePhone = PlantDataService.instance.currentUser?.hidePhone ?? false;
+      setState(() {});
+    }
   }
 
   Future<void> _pickAvatar() async {
-    final picker = ImagePicker();
-    final xfile = await picker.pickImage(source: ImageSource.gallery);
-    if (xfile == null) return;
-    final bytes = await xfile.readAsBytes();
-    final tempDir = Directory.systemTemp;
-    final tempFile = File('${tempDir.path}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg');
-    await tempFile.writeAsBytes(bytes);
-    await PlantDataService.instance.updateProfile(avatarFile: tempFile);
-    await tempFile.delete();
-    setState(() {});
+    File? tempFile;
+    try {
+      XFile? xfile;
+      try {
+        final picker = ImagePicker();
+        xfile = await picker.pickImage(source: ImageSource.gallery);
+      } catch (_) {
+        // image_picker может не работать на некоторых платформах —
+        // используем file_picker как запасной вариант
+        final result = await FilePicker.platform.pickFiles(type: FileType.image);
+        final path = result?.files.single.path;
+        xfile = path == null ? null : XFile(path);
+      }
+      if (xfile == null) return;
+      final bytes = await xfile.readAsBytes();
+      final tempDir = Directory.systemTemp;
+      tempFile = File('${tempDir.path}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await tempFile.writeAsBytes(bytes);
+      await PlantDataService.instance.updateProfile(avatarFile: tempFile);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Аватар обновлён', style: GoogleFonts.nunito()),
+            backgroundColor: PlantColors.header,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Не удалось обновить аватар: $e', style: GoogleFonts.nunito()),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      try {
+        if (tempFile != null && await tempFile.exists()) {
+          await tempFile.delete();
+        }
+      } catch (_) {}
+    }
   }
 
+  /*
   Future<void> _showBuyMenu() async {
     final amount = await showDialog<int>(
       context: context,
@@ -403,6 +550,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       }
     }
   }
+  */
 
   Future<void> _showSendCoinsDialog() async {
     final data = PlantDataService.instance;
@@ -476,7 +624,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       try {
         // Ищем пользователя по нику
         final users = await data.searchUsers(nickname);
-        final found = users.where((u) => u.nickname.toLowerCase() == nickname.toLowerCase()).toList();
+        final found = users.where((u) => u.tag.toLowerCase() == nickname.toLowerCase()).toList();
         if (found.isEmpty) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -514,78 +662,74 @@ class _ProfileTabState extends State<_ProfileTab> {
     final user = widget.user ?? PlantDataService.instance.currentUser;
     final data = PlantDataService.instance;
 
+    final current = PlantDataService.instance.currentUser;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
       child: Column(
         children: [
-          Container(
+          PlantGlass(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: PlantColors.listTile,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: PlantColors.header.withValues(alpha: 0.35)),
-            ),
+            radius: 12,
+            padding: const EdgeInsets.all(22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 GestureDetector(
                   onTap: _pickAvatar,
                   child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      CircleAvatar(
-                        radius: 42,
-                        backgroundImage: user?.avatarProvider() ?? const AssetImage('default_avatar.png'),
-                        backgroundColor: Colors.transparent,
-                      ),
+                      PlantAvatar.forUser(user, radius: 46),
                       Positioned(
-                        bottom: 0,
-                        right: 0,
+                        bottom: 2,
+                        right: 2,
                         child: Container(
-                          padding: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.all(5),
                           decoration: const BoxDecoration(
-                            color: PlantColors.header,
+                            color: PlantColors.accent,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.camera_alt, size: 18, color: Colors.white),
+                          child: const Icon(Icons.camera_alt_rounded,
+                              size: 16, color: Colors.white),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Text(
-                  user?.nickname ?? 'Пользователь',
-                  style: GoogleFonts.nunito(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: PlantColors.darkGreen,
-                  ),
+                  current?.nickname ?? 'Пользователь',
+                  style: PlantText.title(size: 22),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
-                  _hidePhone ? user!.displayPhone : (user?.phone ?? ''),
-                  style: GoogleFonts.nunito(
-                    fontSize: 16,
-                    color: PlantColors.forest,
-                  ),
+                  '@${current?.tag ?? ''}',
+                  style: PlantText.caption(size: 14),
                 ),
                 const SizedBox(height: 8),
+                Text(
+                  _hidePhone
+                      ? current?.displayPhone ?? ''
+                      : (current?.phone ?? ''),
+                  style: PlantText.body(size: 15.5),
+                ),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFD700).withValues(alpha: 0.2),
+                    color: PlantColors.gold,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFFFD700).withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.monetization_on, color: Color(0xFFFFD700), size: 22),
-                      const SizedBox(width: 6),
+                      const Icon(Icons.monetization_on_rounded,
+                          color: Colors.white, size: 20),
+                      const SizedBox(width: 7),
                       Text(
-                        '${user?.coins ?? 0} PlantCoin',
-                        style: GoogleFonts.nunito(fontWeight: FontWeight.w800, fontSize: 16, color: const Color(0xFFB8860B)),
+                        '${current?.coins ?? 0} PlantCoin',
+                        style: PlantText.button(size: 15),
                       ),
                     ],
                   ),
@@ -593,61 +737,41 @@ class _ProfileTabState extends State<_ProfileTab> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Container(
+          const SizedBox(height: 14),
+          PlantGlass(
             width: double.infinity,
-            decoration: BoxDecoration(
-              color: PlantColors.listTile,
-              borderRadius: BorderRadius.circular(18),
-            ),
+            radius: 12,
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.monetization_on, color: Color(0xFFFFD700)),
-                  title: Text(
-                    'Купить PlantCoin',
-                    style: GoogleFonts.nunito(fontWeight: FontWeight.w700, color: PlantColors.darkGreen),
-                  ),
-                  trailing: const Icon(Icons.chevron_right, color: PlantColors.forest),
-                  onTap: _showBuyMenu,
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.send, color: Color(0xFFFFD700)),
-                  title: Text(
-                    'Отправить PlantCoin',
-                    style: GoogleFonts.nunito(fontWeight: FontWeight.w700, color: PlantColors.darkGreen),
-                  ),
-                  trailing: const Icon(Icons.chevron_right, color: PlantColors.forest),
+                _ProfileRow(
+                  icon: Icons.send_rounded,
+                  iconColor: const Color(0xFFD9A93C),
+                  label: 'Отправить PlantCoin',
                   onTap: _showSendCoinsDialog,
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                SwitchListTile(
-                  title: Text(
-                    'Скрыть номер телефона',
-                    style: GoogleFonts.nunito(
-                      fontWeight: FontWeight.w700,
-                      color: PlantColors.darkGreen,
-                    ),
-                  ),
-                  subtitle: Text(
-                    _hidePhone ? 'Номер скрыт' : 'Номер виден всем',
-                    style: GoogleFonts.nunito(color: PlantColors.forest),
-                  ),
+                const Divider(
+                    height: 1,
+                    indent: 58,
+                    endIndent: 16,
+                    color: PlantColors.divider),
+                _ProfileSwitchRow(
+                  icon: Icons.visibility_off_rounded,
+                  label: 'Скрыть номер телефона',
+                  subtitle: _hidePhone ? 'Номер скрыт' : 'Номер виден всем',
                   value: _hidePhone,
-                  activeColor: PlantColors.header,
                   onChanged: (_) => _toggleHidePhone(),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.redAccent),
-                  title: Text(
-                    'Выйти',
-                    style: GoogleFonts.nunito(
-                      fontWeight: FontWeight.w700,
-                      color: Colors.redAccent,
-                    ),
-                  ),
+                const Divider(
+                    height: 1,
+                    indent: 58,
+                    endIndent: 16,
+                    color: PlantColors.divider),
+                _ProfileRow(
+                  icon: Icons.logout_rounded,
+                  iconColor: PlantColors.danger,
+                  label: 'Выйти',
+                  labelColor: PlantColors.danger,
                   onTap: () async {
                     await data.clearSession();
                     if (context.mounted) {
@@ -684,60 +808,67 @@ class _ChatsList extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.chat_outlined, size: 64, color: PlantColors.forest.withValues(alpha: 0.4)),
-            const SizedBox(height: 12),
-            Text(
-              'Нет чатов',
-              style: GoogleFonts.nunito(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: PlantColors.forest,
-              ),
-            ),
+            Icon(Icons.chat_bubble_outline_rounded,
+                size: 64, color: PlantColors.accent.withValues(alpha: 0.35)),
+            const SizedBox(height: 14),
+            Text('Нет чатов', style: PlantText.title(size: 18)),
             const SizedBox(height: 8),
             Text(
               'Найдите человека по нику\nили номеру телефона',
               textAlign: TextAlign.center,
-              style: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.7)),
+              style: PlantText.caption(size: 14),
             ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SearchPeopleScreen(),
-                  ),
-                );
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: PlantColors.header,
-                foregroundColor: Colors.white,
+            const SizedBox(height: 22),
+            SizedBox(
+              width: 220,
+              child: PlantButton(
+                label: 'НАЙТИ ЧЕЛОВЕКА',
+                icon: Icons.search_rounded,
+                height: 50,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SearchPeopleScreen(),
+                    ),
+                  );
+                },
               ),
-              icon: const Icon(Icons.search),
-              label: const Text('Найти человека'),
             ),
           ],
         ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      itemCount: chats.length,
-      separatorBuilder: (_, __) => const Divider(
-        height: 1,
-        indent: 76,
-        color: Color(0x331A4A1A),
-      ),
-      itemBuilder: (context, index) {
-        final chat = chats[index];
-        final otherId = chat.otherUserId(data.currentUserId!);
-        final user = otherId == null ? null : data.getUserById(otherId);
-        if (user == null) return const SizedBox.shrink();
+    final visible = chats.where((chat) {
+      if (chat.participantIds.length > 2) return true;
+      final otherId = chat.otherUserId(data.currentUserId!);
+      return otherId != null && data.getUserById(otherId) != null;
+    }).toList();
 
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: 90),
+      itemCount: visible.length,
+      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
+      itemBuilder: (context, index) {
+        final chat = visible[index];
+        final isGroup = chat.participantIds.length > 2;
+        final otherId = isGroup ? null : chat.otherUserId(data.currentUserId!);
+        final user = otherId == null ? null : data.getUserById(otherId);
         final last = chat.lastMessage;
-        return ListTile(
+        return _GlassListTile(
+          avatar: isGroup
+              ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
+              : PlantAvatar.forUser(user, radius: 27),
+          title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? ''),
+          subtitle: last?.preview ??
+              (isGroup ? 'Групповой чат' : 'Начните переписку'),
+          trailing: last == null
+              ? null
+              : Text(
+                  PlantDataService.formatTime(last.sentAt),
+                  style: PlantText.micro(size: 12),
+                ),
           onTap: () {
             Navigator.push(
               context,
@@ -746,35 +877,6 @@ class _ChatsList extends StatelessWidget {
               ),
             );
           },
-          leading: CircleAvatar(
-            radius: 28,
-            backgroundImage: user.avatarProvider(),
-            backgroundColor: Colors.transparent,
-          ),
-          title: Text(
-            user.nickname,
-            style: GoogleFonts.nunito(
-              fontWeight: FontWeight.w800,
-              color: PlantColors.darkGreen,
-            ),
-          ),
-          subtitle: Text(
-            last?.preview ?? 'Начните переписку',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.nunito(
-              color: PlantColors.forest.withValues(alpha: 0.75),
-            ),
-          ),
-          trailing: last == null
-              ? null
-              : Text(
-                  PlantDataService.formatTime(last.sentAt),
-                  style: GoogleFonts.nunito(
-                    fontSize: 12,
-                    color: PlantColors.forest.withValues(alpha: 0.7),
-                  ),
-                ),
         );
       },
     );
@@ -783,6 +885,11 @@ class _ChatsList extends StatelessWidget {
 
 class _ChannelsList extends StatelessWidget {
   const _ChannelsList({required this.channels});
+
+
+  Widget _showCreateChannel() {
+    return const CreateChannelScreen();
+  }
 
   final List<PlantChannel> channels;
 
@@ -795,50 +902,50 @@ class _ChannelsList extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.campaign_outlined, size: 64, color: PlantColors.forest.withValues(alpha: 0.4)),
-            const SizedBox(height: 12),
+            Icon(Icons.campaign_outlined,
+                size: 64, color: PlantColors.accent.withValues(alpha: 0.35)),
+            const SizedBox(height: 14),
+            Text('Нет каналов', style: PlantText.title(size: 18)),
+            const SizedBox(height: 8),
             Text(
-              'Нет каналов',
-              style: GoogleFonts.nunito(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: PlantColors.forest,
+              'Создайте свою ленту или подпишитесь\nна интересный канал',
+              textAlign: TextAlign.center,
+              style: PlantText.caption(size: 14),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: 220,
+              child: PlantButton(
+                label: 'СОЗДАТЬ КАНАЛ',
+                icon: Icons.add_rounded,
+                height: 50,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => _showCreateChannel(),
+                    ),
+                  );
+                },
               ),
             ),
-            const SizedBox(height: 20),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CreateChannelScreen(),
-                  ),
-                );
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: PlantColors.header,
-                foregroundColor: Colors.white,
+            SizedBox(
+              width: 220,
+              child: PlantButton(
+                label: 'НАЙТИ КАНАЛ',
+                icon: Icons.search_rounded,
+                variant: PlantButtonVariant.glass,
+                height: 50,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SearchChannelsScreen(),
+                    ),
+                  );
+                },
               ),
-              icon: const Icon(Icons.add),
-              label: const Text('Создать канал'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SearchChannelsScreen(),
-                  ),
-                );
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: PlantColors.header,
-                side: const BorderSide(color: PlantColors.header),
-              ),
-              icon: const Icon(Icons.search),
-              label: const Text('Найти канал'),
             ),
           ],
         ),
@@ -846,15 +953,30 @@ class _ChannelsList extends StatelessWidget {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.only(bottom: 90),
       itemCount: channels.length,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, color: Color(0x331A4A1A)),
+      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
       itemBuilder: (context, index) {
         final channel = channels[index];
         final isOwner = channel.isOwner(data.currentUserId!);
         final last = channel.lastPost;
 
-        return ListTile(
+        return _GlassListTile(
+          avatar: PlantAvatar.forChannel(channel, radius: 27),
+          title: channel.name,
+          badge: isOwner ? 'владелец' : null,
+          subtitle: last?.content.isNotEmpty == true &&
+                  last!.type == MessageType.text
+              ? last.content
+              : last?.type == MessageType.photo
+                  ? '📷 Фото'
+                  : last?.type == MessageType.videoCircle
+                      ? '⭕ Видеокружок'
+                      : channel.description,
+          trailing: Text(
+            '${channel.subscriberIds.length} 👥',
+            style: PlantText.micro(size: 12),
+          ),
           onTap: () {
             Navigator.push(
               context,
@@ -863,61 +985,290 @@ class _ChannelsList extends StatelessWidget {
               ),
             );
           },
-          leading: CircleAvatar(
-            radius: 28,
-            backgroundImage: const AssetImage('default_avatar.png'),
-            backgroundColor: Colors.transparent,
-          ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  channel.name,
-                  style: GoogleFonts.nunito(
-                    fontWeight: FontWeight.w800,
-                    color: PlantColors.darkGreen,
+        );
+      },
+    );
+  }
+}
+
+/// Сегментированный переключатель «Чаты / Каналы» в стиле Telegram.
+class _SubTabSwitch extends StatelessWidget {
+  const _SubTabSwitch({required this.index, required this.onChanged});
+
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const _items = [
+    (icon: Icons.chat_bubble_outline_rounded, label: 'Чаты'),
+    (icon: Icons.campaign_outlined, label: 'Каналы'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: PlantColors.limeLight,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < _items.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: i == index ? PlantColors.lime : null,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _items[i].icon,
+                        size: 17,
+                        color: i == index
+                            ? PlantColors.accentDeep
+                            : PlantColors.muted,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        _items[i].label,
+                        style: PlantText.button(
+                          size: 14,
+                          color: i == index
+                              ? PlantColors.accentDeep
+                              : PlantColors.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              if (isOwner)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: PlantColors.header.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'владелец',
-                    style: GoogleFonts.nunito(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: PlantColors.header,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Строка списка в стиле Telegram (чаты, каналы, контакты).
+///
+/// Аватар, имя, подпись и разделитель-хэйрлайн — без отдельной карточки.
+class _GlassListTile extends StatelessWidget {
+  const _GlassListTile({
+    required this.title,
+    required this.subtitle,
+    required this.avatar,
+    this.trailing,
+    this.badge,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget avatar;
+  final Widget? trailing;
+  final String? badge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: Row(
+              children: [
+                avatar,
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: PlantText.title(size: 16),
+                              ),
+                            ),
+                            if (badge != null) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: PlantColors.accent
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  badge!,
+                                  style: PlantText.micro(
+                                    size: 11,
+                                    color: PlantColors.accentDeep,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: PlantText.caption(size: 14),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-            ],
-          ),
-          subtitle: Text(
-            last?.content.isNotEmpty == true && last!.type == MessageType.text
-                ? last.content
-                : last?.type == MessageType.photo
-                    ? '📷 Фото'
-                    : last?.type == MessageType.videoCircle
-                        ? '⭕ Видеокружок'
-                        : channel.description,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.nunito(color: PlantColors.forest.withValues(alpha: 0.75)),
-          ),
-          trailing: Text(
-            '${channel.subscriberIds.length} 👥',
-            style: GoogleFonts.nunito(
-              fontSize: 12,
-              color: PlantColors.forest.withValues(alpha: 0.7),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  trailing!,
+                ],
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+/// Разделитель-хэйрлайн между строками списка (как в Telegram).
+class _ListDivider extends StatelessWidget {
+  const _ListDivider({this.indent = 0});
+
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) => Divider(
+        height: 1,
+        thickness: 1,
+        indent: indent,
+        color: PlantColors.divider,
+      );
+}
+
+/// Строка-действие в карточке профиля.
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.iconColor = PlantColors.accentDeep,
+    this.labelColor = PlantColors.darkGreen,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color iconColor;
+  final Color labelColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: iconColor.withValues(alpha: 0.14),
+                ),
+                child: Icon(icon, size: 18, color: iconColor),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  style: PlantText.title(size: 15.5, color: labelColor),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 20, color: PlantColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Строка-переключатель в карточке профиля.
+class _ProfileSwitchRow extends StatelessWidget {
+  const _ProfileSwitchRow({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: PlantColors.accent.withValues(alpha: 0.14),
+            ),
+            child: Icon(icon, size: 18, color: PlantColors.accentDeep),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: PlantText.title(size: 15.5)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: PlantText.caption(size: 12.5)),
+              ],
+            ),
+          ),
+          Switch(
+            value: value,
+            activeThumbColor: Colors.white,
+            activeTrackColor: PlantColors.accent,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
     );
   }
 }

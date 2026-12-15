@@ -3,7 +3,7 @@ const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
-const AVATAR_COLORS = [0xff2d6b32, 0xff3d8b48, 0xff4a9b54, 0xff1b521b, 0xff2a6b32];
+const AVATAR_COLORS = [0x2d6b32, 0x3d8b48, 0x4a9b54, 0x1b521b, 0x2a6b32];
 
 function colorForNickname(nickname) {
   let hash = 0;
@@ -14,18 +14,26 @@ function colorForNickname(nickname) {
 }
 
 async function main() {
+  // Пароли берём из переменных окружения — не храним учётки в исходниках.
+  // Без этих переменных демо-пользователи не создаются.
   const demos = [
-    { nickname: 'anna', phone: '+79001111111', password: 'anna123' },
-    { nickname: 'maxim', phone: '+79002222222', password: 'maxim123' },
-    { nickname: 'elena', phone: '+79003333333', password: 'elena123' },
-    { nickname: 'plant_team', phone: '+79004444444', password: 'plant123' },
-  ];
+    { nickname: 'anna', tag: 'anna', phone: '+79001111111', password: process.env.DEMO_PASSWORD_ANNA },
+    { nickname: 'maxim', tag: 'maxim', phone: '+79002222222', password: process.env.DEMO_PASSWORD_MAXIM },
+    { nickname: 'elena', tag: 'elena', phone: '+79003333333', password: process.env.DEMO_PASSWORD_ELENA },
+    { nickname: 'plant_team', tag: 'plantteam', phone: '+79004444444', password: process.env.DEMO_PASSWORD_TEAM },
+  ].filter((d) => d.password);
+
+  if (demos.length === 0) {
+    console.log('Демо-пользователи не созданы: не заданы DEMO_PASSWORD_* в .env');
+    return;
+  }
 
   for (const d of demos) {
     await prisma.user.upsert({
       where: { nickname: d.nickname },
       create: {
         nickname: d.nickname,
+        tag: d.tag,
         phone: d.phone,
         passwordHash: bcrypt.hashSync(d.password, 10),
         avatarColor: colorForNickname(d.nickname),

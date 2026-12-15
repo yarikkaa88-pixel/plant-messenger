@@ -4,9 +4,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/plant_user.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
-import '../widgets/default_avatar.dart';
+import '../theme/plant_typography.dart';
+import '../widgets/plant_avatar.dart';
+import '../widgets/plant_background.dart';
+import '../widgets/plant_button.dart';
+import '../widgets/plant_glass.dart';
 import '../widgets/plant_search_field.dart';
 import 'chat_screen.dart';
+import 'user_profile_screen.dart';
 
 class SearchPeopleScreen extends StatefulWidget {
   const SearchPeopleScreen({super.key});
@@ -81,97 +86,118 @@ class _SearchPeopleScreenState extends State<SearchPeopleScreen> {
     }
   }
 
+  Future<void> _openProfile(PlantUser user) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UserProfileScreen(user: user),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: PlantColors.chatBg,
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: PlantColors.header,
-        foregroundColor: Colors.white,
-        title: Text(
-          'Поиск людей',
-          style: GoogleFonts.nunito(fontWeight: FontWeight.w800),
-        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: PlantColors.darkGreen,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: const PlantGlassBar(),
+        title: Text('Поиск людей', style: PlantText.header(size: 18)),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: PlantSearchField(
-              controller: _controller,
-              hint: 'Никнейм или номер телефона',
-              onChanged: _search,
+      body: PlantBackground(
+        child: Column(
+          children: [
+            SizedBox(
+              height: kToolbarHeight + MediaQuery.paddingOf(context).top,
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Демо: anna, maxim, elena (пароли: anna123, maxim123...)',
-                style: GoogleFonts.nunito(
-                  fontSize: 12,
-                  color: PlantColors.forest.withValues(alpha: 0.6),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: PlantSearchField(
+                controller: _controller,
+                hint: 'Никнейм или номер телефона',
+                onChanged: _search,
               ),
             ),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(_error!, style: const TextStyle(color: Colors.red)),
-            ),
-          if (_searching) const LinearProgressIndicator(color: PlantColors.header),
-          Expanded(
-            child: _results.isEmpty
-                ? Center(
-                    child: Text(
-                      _controller.text.isEmpty
-                          ? 'Введите ник или номер'
-                          : 'Никого не найдено',
-                      style: GoogleFonts.nunito(
-                        color: PlantColors.forest.withValues(alpha: 0.6),
-                        fontWeight: FontWeight.w600,
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(_error!,
+                    style: PlantText.body(color: PlantColors.danger)),
+              ),
+            if (_searching) const SizedBox(height: 2),
+            if (_searching)
+              const LinearProgressIndicator(
+                color: PlantColors.accent,
+                backgroundColor: PlantColors.accentSoft,
+              ),
+            Expanded(
+              child: _results.isEmpty
+                  ? Center(
+                      child: Text(
+                        _controller.text.isEmpty
+                            ? 'Введите ник или номер'
+                            : 'Никого не найдено',
+                        style: PlantText.body(
+                          color: PlantColors.muted,
+                          weight: FontWeight.w700,
+                        ),
                       ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      itemCount: _results.length,
+                      itemBuilder: (context, index) {
+                        final user = _results[index];
+                        return Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 9),
+                              child: Row(
+                              children: [
+                                PlantAvatar.forUser(user, radius: 24),
+                                const SizedBox(width: 13),
+                                Expanded(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _openProfile(user),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(user.nickname,
+                                            style: PlantText.title(size: 16)),
+                                        const SizedBox(height: 2),
+                                        Text('@${user.tag}',
+                                            style:
+                                                PlantText.caption(size: 14)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                PlantPillButton(
+                                  label: 'Чат',
+                                  icon: Icons.chat_bubble_rounded,
+                                  onPressed: () => _startChat(user),
+                                ),
+                              ],
+                              ),
+                            ),
+                            const Divider(
+                                height: 1,
+                                indent: 66,
+                                color: PlantColors.divider),
+                          ],
+                        );
+                      },
                     ),
-                  )
-                : ListView.separated(
-                    itemCount: _results.length,
-                    separatorBuilder: (_, __) => const Divider(
-                      indent: 72,
-                      color: Color(0x331A4A1A),
-                    ),
-                    itemBuilder: (context, index) {
-                      final user = _results[index];
-                      return ListTile(
-                        leading: const DefaultAvatar(radius: 20),
-                        title: Text(
-                          user.nickname,
-                          style: GoogleFonts.nunito(
-                            fontWeight: FontWeight.w800,
-                            color: PlantColors.darkGreen,
-                          ),
-                        ),
-                        subtitle: Text(
-                          user.phone,
-                          style: GoogleFonts.nunito(
-                            color: PlantColors.forest.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        trailing: FilledButton(
-                          onPressed: () => _startChat(user),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: PlantColors.header,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                          ),
-                          child: const Text('Чат'),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

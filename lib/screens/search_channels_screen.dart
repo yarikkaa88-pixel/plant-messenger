@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/plant_channel.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
+import '../theme/plant_typography.dart';
+import '../widgets/plant_avatar.dart';
+import '../widgets/plant_background.dart';
+import '../widgets/plant_button.dart';
+import '../widgets/plant_glass.dart';
 import '../widgets/plant_search_field.dart';
 import 'channel_screen.dart';
 
+/// Экран поиска каналов (стеклянный стиль).
 class SearchChannelsScreen extends StatefulWidget {
   const SearchChannelsScreen({super.key});
 
@@ -47,138 +52,183 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
     final currentId = data.currentUserId;
 
     return Scaffold(
-      backgroundColor: PlantColors.chatBg,
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: PlantColors.header,
-        foregroundColor: Colors.white,
-        title: Text(
-          'Поиск каналов',
-          style: GoogleFonts.nunito(fontWeight: FontWeight.w800),
-        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: PlantColors.darkGreen,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: const PlantGlassBar(),
+        title: Text('Поиск каналов', style: PlantText.header(size: 18)),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: PlantSearchField(
-              hint: 'Введите название канала...',
-              onChanged: _search,
+      body: PlantBackground(
+        child: Column(
+          children: [
+            SizedBox(
+              height: kToolbarHeight + MediaQuery.paddingOf(context).top,
             ),
-          ),
-          if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child: CircularProgressIndicator(color: PlantColors.header),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: PlantSearchField(
+                hint: 'Введите название канала...',
+                onChanged: _search,
               ),
-            )
-          else if (_results.isEmpty && _queryController.text.isNotEmpty)
-            Center(
-              child: Padding(
+            ),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(color: PlantColors.accent),
+              )
+            else if (_results.isEmpty && _queryController.text.isNotEmpty)
+              Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
                   'Каналы не найдены',
-                  style: GoogleFonts.nunito(
-                    color: PlantColors.forest,
-                    fontWeight: FontWeight.w700,
+                  style: PlantText.body(
+                    color: PlantColors.muted,
+                    weight: FontWeight.w700,
                   ),
                 ),
-              ),
-            )
-          else
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: _results.length,
-                separatorBuilder: (_, __) => const Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: Color(0x331A4A1A),
-                ),
-                itemBuilder: (context, index) {
-                  final channel = _results[index];
-                  final isSubscribed = currentId != null &&
-                      channel.isSubscribed(currentId);
-                  final isOwner = currentId != null &&
-                      channel.isOwner(currentId);
+              )
+            else
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  itemCount: _results.length,
+                  itemBuilder: (context, index) {
+                    final channel = _results[index];
+                    final isSubscribed = currentId != null &&
+                        channel.isSubscribed(currentId);
+                    final isOwner =
+                        currentId != null && channel.isOwner(currentId);
 
-                  return ListTile(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => ChannelScreen(channelId: channel.id),
-                        ),
-                      );
-                    },
-                    leading: CircleAvatar(
-                      backgroundColor: PlantColors.header.withValues(alpha: 0.2),
-                      child: Icon(Icons.campaign, color: PlantColors.header),
-                    ),
-                    title: Text(
-                      channel.name,
-                      style: GoogleFonts.nunito(
-                        fontWeight: FontWeight.w800,
-                        color: PlantColors.darkGreen,
-                      ),
-                    ),
-                    subtitle: channel.description.isNotEmpty
-                        ? Text(
-                            channel.description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.nunito(
-                              color: PlantColors.forest.withValues(alpha: 0.8),
-                            ),
-                          )
-                        : null,
-                    trailing: isOwner
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: PlantColors.header.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'владелец',
-                              style: GoogleFonts.nunito(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: PlantColors.header,
-                              ),
-                            ),
-                          )
-                        : isSubscribed
-                            ? const Icon(Icons.check_circle, color: PlantColors.header)
-                            : TextButton(
-                                onPressed: () async {
-                                  await data.subscribeToChannel(channel.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Подписан на канал',
-                                        style: GoogleFonts.nunito(),
-                                      ),
-                                      backgroundColor: PlantColors.header,
-                                    ),
-                                  );
-                                  _search(_queryController.text);
-                                },
-                                child: Text(
-                                  'Подписаться',
-                                  style: GoogleFonts.nunito(
-                                    fontWeight: FontWeight.w800,
-                                    color: PlantColors.header,
-                                  ),
+                    return Column(
+                      children: [
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      ChannelScreen(channelId: channel.id),
                                 ),
-                              ),
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                              child: Row(
+                                children: [
+                                  PlantAvatar.forChannel(channel, radius: 24),
+                                  const SizedBox(width: 13),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                channel.name,
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: PlantText.title(
+                                                    size: 16),
+                                              ),
+                                            ),
+                                            if (isOwner) ...[
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding: const EdgeInsets
+                                                    .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: PlantColors.accent
+                                                      .withValues(alpha: 0.16),
+                                                  borderRadius:
+                                                      BorderRadius.circular(9),
+                                                ),
+                                                child: Text(
+                                                  'владелец',
+                                                  style: PlantText.micro(
+                                                    size: 10.5,
+                                                    color: PlantColors
+                                                        .accentDeep,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        if (channel.description.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            channel.description,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: PlantText.caption(
+                                                size: 13.5),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (isOwner)
+                                    const SizedBox.shrink()
+                                  else if (isSubscribed)
+                                    const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: PlantColors.accent,
+                                      size: 22,
+                                    )
+                                  else
+                                    PlantPillButton(
+                                      label: 'Подписаться',
+                                      icon: Icons.add_rounded,
+                                      onPressed: () async {
+                                        await data
+                                            .subscribeToChannel(channel.id);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Подписан на канал',
+                                                style: PlantText.body(
+                                                    color: Colors.white),
+                                              ),
+                                              backgroundColor:
+                                                  PlantColors.accent,
+                                            ),
+                                          );
+                                        }
+                                        _search(_queryController.text);
+                                      },
+                                    ),
+                                                                  ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const Divider(
+                                                            height: 1,
+                                                            indent: 66,
+                                                            color: PlantColors.divider),
+                                                      ],
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }

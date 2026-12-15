@@ -14,4 +14,5 @@ COPY backend/ .
 
 EXPOSE 3000
 
-CMD node server.js
+# Apply committed migrations on every deploy, then start the API.
+CMD ["sh", "-c", "npx prisma migrate deploy && node server.js"]
