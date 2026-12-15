@@ -5,7 +5,7 @@ class ApiConfig {
   static const String _envUrl = String.fromEnvironment('API_URL');
 
   /// Жёстко заданный URL сервера (если не передан через --dart-define)
-  static const String _hardcodedUrl = 'https://plant-api-production-0d69.up.railway.app';
+  static const String _hardcodedUrl = 'https://plant-api-n9p4.onrender.com';
 
   /// Финальный URL (envUrl имеет приоритет)
   static String get _url => _envUrl.isNotEmpty ? _envUrl : _hardcodedUrl;
