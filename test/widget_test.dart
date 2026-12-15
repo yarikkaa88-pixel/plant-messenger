@@ -14,8 +14,8 @@ void main() {
     await PlantDataService.init();
     await AuthService.init();
     await tester.pumpWidget(const PlantApp());
-    expect(find.text('PLANT'), findsOneWidget);
-    expect(find.text('ВХОД'), findsWidgets);
-    expect(find.text('РЕГИСТРАЦИЯ'), findsOneWidget);
+    expect(find.text('PLANT'), findsWidgets);
+    expect(find.text('Войти'), findsOneWidget);
+    expect(find.text('Создать аккаунт'), findsOneWidget);
   });
 }

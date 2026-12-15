@@ -444,17 +444,25 @@ class _ChatScreenState extends State<ChatScreen> {
       backgroundColor: PlantColors.chatBg,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: PlantColors.lime,
-        foregroundColor: PlantColors.darkGreen,
+        backgroundColor: PlantColors.chatBg,
+        foregroundColor: PlantColors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: const Border(
-          bottom: BorderSide(color: PlantColors.divider, width: 1),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () => Navigator.pop(context),
+        leadingWidth: 56,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 10),
+          child: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded, size: 22),
+            onPressed: () => Navigator.pop(context),
+            style: IconButton.styleFrom(
+              backgroundColor: PlantColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: PlantColors.hairline),
+              ),
+            ),
+          ),
         ),
         titleSpacing: 0,
         title: InkWell(
@@ -469,11 +477,13 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                PlantAvatar.forGroup(
-                  isGroup ? chat.name : user?.nickname,
-                  isGroup ? chat.avatarProvider() : user?.avatarProvider(),
-                  radius: 18,
-                ),
+                isGroup
+                    ? PlantAvatar.forGroup(
+                        chat.name,
+                        chat.avatarProvider(),
+                        radius: 19,
+                      )
+                    : PlantAvatar.forUser(user, radius: 19),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -481,7 +491,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     children: [
                       Text(
                         isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Чат'),
-                        style: PlantText.header(size: 16),
+                        style: PlantText.header(size: 16.5),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -527,12 +537,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   : ListView.builder(
                       controller: _scrollController,
                       padding: EdgeInsets.fromLTRB(
-                        10,
+                        12,
                         kToolbarHeight +
                             MediaQuery.paddingOf(context).top +
-                            10,
-                        10,
-                        10,
+                            8,
+                        12,
+                        8,
                       ),
                       reverse: true,
                       itemCount: chat.messages.length,

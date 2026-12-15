@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
-import 'plant_glass.dart';
 
 /// Вид кнопки.
 enum PlantButtonVariant {
-  /// Основное действие — зелёный градиент.
+  /// Основное действие.
   primary,
 
-  /// Второстепенное — стекло.
+  /// Второстепенное: мягкая плашка.
   glass,
 
   /// Текстовое действие без подложки.
   ghost,
 }
 
-/// Кнопка PLANT в стиле Telegram: плоская, скруглённая, без капса.
-class PlantButton extends StatefulWidget {
+/// Основная кнопка PLANT.
+///
+/// Пилюля с лёгким градиентом и тенью; при нажатии слегка ужимается,
+/// чтобы нажатие чувствовалось.
+class PlantButton extends StatelessWidget {
   const PlantButton({
     super.key,
     required this.label,
@@ -25,7 +28,7 @@ class PlantButton extends StatefulWidget {
     this.icon,
     this.variant = PlantButtonVariant.primary,
     this.loading = false,
-    this.height = 56,
+    this.height = 54,
   });
 
   final String label;
@@ -36,75 +39,58 @@ class PlantButton extends StatefulWidget {
   final double height;
 
   @override
-  State<PlantButton> createState() => _PlantButtonState();
-}
-
-class _PlantButtonState extends State<PlantButton> {
-  bool _pressed = false;
-
-  bool get _enabled => !widget.loading;
-
-  @override
   Widget build(BuildContext context) {
-    final isPrimary = widget.variant == PlantButtonVariant.primary;
-    final isGlass = widget.variant == PlantButtonVariant.glass;
-    final foreground = isPrimary ? PlantColors.onAccent : PlantColors.darkGreen;
+    final isPrimary = variant == PlantButtonVariant.primary;
+    final isGlass = variant == PlantButtonVariant.glass;
+    final foreground = isPrimary
+        ? Colors.white
+        : (isGlass ? PlantColors.ink : PlantColors.brand);
+    final radius = BorderRadius.circular(height / 2);
 
-    final button = Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(widget.height / 2),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _enabled ? widget.onPressed : null,
-        onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
-        onTapCancel: _enabled ? () => setState(() => _pressed = false) : null,
-        child: Ink(
-          height: widget.height,
-          decoration: BoxDecoration(
-            color: isPrimary
-                ? PlantColors.accent
-                : (isGlass ? PlantColors.limeLight : Colors.transparent),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (widget.loading)
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: foreground,
-                    ),
-                  )
-                else if (widget.icon != null)
-                  Icon(widget.icon, size: 20, color: foreground),
-                if (widget.loading || widget.icon != null)
-                  const SizedBox(width: 10),
-                Text(
-                  widget.loading ? '${widget.label}...' : widget.label,
-                  style: PlantText.button(color: foreground),
-                ),
-              ],
+    final content = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (loading)
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: foreground,
             ),
-          ),
+          )
+        else if (icon != null)
+          Icon(icon, size: 19, color: foreground),
+        if (loading || icon != null) const SizedBox(width: 9),
+        Text(
+          loading ? '$label…' : label,
+          style: PlantText.button(size: 15.5, color: foreground),
         ),
-      ),
+      ],
     );
 
-    return AnimatedScale(
-      scale: _pressed ? 0.985 : 1,
-      duration: const Duration(milliseconds: 100),
-      curve: Curves.easeOut,
-      child: SizedBox(width: double.infinity, child: button),
+    return PressableScale(
+      onTap: loading ? null : onPressed,
+      scale: 0.98,
+      child: Container(
+        height: height,
+        width: double.infinity,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: isPrimary ? PlantColors.accentGradient : null,
+          color: isPrimary
+              ? null
+              : (isGlass ? PlantColors.surfaceMuted : Colors.transparent),
+          borderRadius: radius,
+          boxShadow: isPrimary ? PlantColors.shadowAccent : null,
+        ),
+        child: content,
+      ),
     );
   }
 }
 
-/// Компактная «пилюля»-кнопка для действий в списках.
+/// Компактная «пилюля» для действий в списках.
 class PlantPillButton extends StatelessWidget {
   const PlantPillButton({
     super.key,
@@ -121,38 +107,36 @@ class PlantPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: filled ? PlantColors.accent : PlantColors.limeLight,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 17,
-                  color: filled ? Colors.white : PlantColors.accentDeep,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: PlantText.button(
-                  size: 14,
-                  color: filled ? Colors.white : PlantColors.accentDeep,
-                ),
+    return PressableScale(
+      onTap: onPressed,
+      scale: 0.95,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: filled ? PlantColors.brand : PlantColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 16,
+                color: filled ? Colors.white : PlantColors.brandDeep,
               ),
+              const SizedBox(width: 6),
             ],
-          ),
+            Text(
+              label,
+              style: PlantText.button(
+                size: 13.5,
+                color: filled ? Colors.white : PlantColors.brandDeep,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
-
-

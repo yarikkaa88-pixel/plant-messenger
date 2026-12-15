@@ -5,10 +5,10 @@ import '../models/plant_user.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 
-/// Аватар в стиле Telegram.
+/// Аватар PLANT.
 ///
-/// Плоский цветной круг (без градиента и свечения), инициал или
-/// иконка-заглушка и индикатор «в сети».
+/// Если картинки нет — детерминированный зелёный градиент и инициал:
+/// у одного и того же человека цвет не меняется между запусками.
 class PlantAvatar extends StatelessWidget {
   const PlantAvatar({
     super.key,
@@ -33,7 +33,7 @@ class PlantAvatar extends StatelessWidget {
     );
   }
 
-  /// Аватар канала (иконка вещания + аплоад).
+  /// Аватар канала.
   static PlantAvatar forChannel(PlantChannel? channel, {double radius = 26}) {
     final path = channel?.avatarPath;
     final hasCustom = path != null && path.isNotEmpty;
@@ -46,14 +46,34 @@ class PlantAvatar extends StatelessWidget {
   }
 
   /// Аватар группового чата.
-  static PlantAvatar forGroup(String? name, ImageProvider? image,
-      {double radius = 26}) {
+  static PlantAvatar forGroup(
+    String? name,
+    ImageProvider? image, {
+    double radius = 26,
+  }) {
     return PlantAvatar(
       image: image,
       label: name,
       icon: Icons.groups_rounded,
       radius: radius,
     );
+  }
+
+  static const _palettes = <List<Color>>[
+    [Color(0xFF1FA96A), Color(0xFF0A7A48)],
+    [Color(0xFF33B183), Color(0xFF127E5B)],
+    [Color(0xFF2C9E8C), Color(0xFF116B60)],
+    [Color(0xFF56AE6A), Color(0xFF237A3F)],
+    [Color(0xFF23976E), Color(0xFF0D6647)],
+  ];
+
+  List<Color> get _palette {
+    final text = label ?? '';
+    var hash = 0;
+    for (final unit in text.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7FFFFFFF;
+    }
+    return _palettes[hash % _palettes.length];
   }
 
   final ImageProvider? image;
@@ -72,54 +92,61 @@ class PlantAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = radius * 2;
-    final fallback = icon != null
-        ? Icon(icon, size: radius * 1.05, color: Colors.white)
+    final colors = _palette;
+
+    final fallback = icon != null && _initial == null
+        ? Icon(icon, size: radius * 0.95, color: Colors.white)
         : Text(
             _initial ?? '🌿',
-            style: PlantText.button(size: radius * 0.9),
+            style: PlantText.button(size: radius * 0.85),
           );
 
-    final core = ClipOval(
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: image == null ? PlantColors.header : PlantColors.limeLight,
-        ),
-        child: image == null
-            ? fallback
-            : Image(
-                image: image!,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => fallback,
-              ),
+    final core = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: image == null
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors,
+              )
+            : null,
+        color: image == null ? null : PlantColors.surfaceMuted,
       ),
+      clipBehavior: Clip.antiAlias,
+      child: image == null
+          ? fallback
+          : Image(
+              image: image!,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
     );
 
-    final content = core;
-
-    if (!online) return content;
+    if (!online) return core;
 
     return SizedBox(
-      width: size + 6,
-      height: size + 6,
+      width: size,
+      height: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned(left: 0, top: 0, child: content),
+          core,
           Positioned(
             right: 0,
             bottom: 0,
             child: Container(
-              width: radius * 0.55,
-              height: radius * 0.55,
+              width: radius * 0.52,
+              height: radius * 0.52,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: PlantColors.accent,
-                border: Border.all(color: PlantColors.lime, width: 2),
+                color: PlantColors.brandBright,
+                border: Border.all(color: PlantColors.chatBg, width: 2),
               ),
             ),
           ),

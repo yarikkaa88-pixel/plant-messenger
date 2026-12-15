@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 
-/// Логотип-бейдж PLANT: плоский зелёный круг.
+/// Знак PLANT: скруглённый квадрат с ростком.
 class PlantLogo extends StatelessWidget {
   const PlantLogo({super.key, this.size = 92});
 
@@ -16,16 +16,17 @@ class PlantLogo extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: PlantColors.accent,
+      decoration: BoxDecoration(
+        gradient: PlantColors.brandGradient,
+        borderRadius: BorderRadius.circular(size * 0.32),
+        boxShadow: PlantColors.shadowAccent,
       ),
-      child: Icon(Icons.spa_rounded, size: size * 0.46, color: Colors.white),
+      child: Icon(Icons.spa_rounded, size: size * 0.44, color: Colors.white),
     );
   }
 }
 
-/// Логотип-надпись PLANT (плоский зелёный).
+/// Надпись-логотип.
 class PlantTitle extends StatelessWidget {
   const PlantTitle({super.key, this.fontSize = 34});
 
@@ -37,9 +38,9 @@ class PlantTitle extends StatelessWidget {
       'PLANT',
       style: PlantText.display(
         size: fontSize,
-        color: PlantColors.accent,
+        color: PlantColors.ink,
         weight: FontWeight.w800,
-        letterSpacing: 1.2,
+        letterSpacing: 3,
       ),
     );
   }
@@ -60,16 +61,15 @@ class PlantSubtitle extends StatelessWidget {
         textAlign: TextAlign.center,
         style: PlantText.body(
           size: 15,
-          color: PlantColors.muted,
-          weight: FontWeight.w400,
-          height: 1.4,
+          color: PlantColors.inkSoft,
+          height: 1.45,
         ),
       ),
     );
   }
 }
 
-/// Заголовок раздела на подложке-«пилюле».
+/// Компактный заголовок раздела на плашке.
 class PlantSectionPill extends StatelessWidget {
   const PlantSectionPill({
     super.key,
@@ -85,26 +85,28 @@ class PlantSectionPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
-        color: PlantColors.limeLight,
-        borderRadius: BorderRadius.circular(8),
+        color: PlantColors.brandWash,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: PlantColors.accentDeep),
+          Icon(icon, size: 15, color: PlantColors.brandDeep),
           const SizedBox(width: 7),
-          Text(label, style: PlantText.caption(size: 13)),
+          Text(
+            label,
+            style: PlantText.micro(size: 12, color: PlantColors.brandDeep),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Крупный заголовок раздела (шапки списков, шторок).
+/// Крупный заголовок раздела.
 TextStyle plantSectionTitleStyle({double size = 18}) => GoogleFonts.nunito(
       fontSize: size,
       fontWeight: FontWeight.w700,
-      letterSpacing: 0,
-      color: PlantColors.darkGreen,
+      letterSpacing: -0.2,
+      color: PlantColors.ink,
     );
-

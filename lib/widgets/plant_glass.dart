@@ -1,26 +1,24 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
 
-/// Универсальная плоская поверхность (карточка/панель) в стиле Telegram.
+/// Поверхность PLANT: карточка, панель, плашка.
 ///
-/// Сохраняет имя и параметры старого «стекла», но больше не размывает
-/// фон — это белый прямоугольник с тонкой границей и скруглением.
-/// Параметр [blur] оставлен для совместимости и игнорируется.
+/// Слои вместо «стекла»: белая заливка, тонкая граница и мягкая тень.
+/// Параметр [blur] оставлен для совместимости и не используется.
 class PlantGlass extends StatelessWidget {
   const PlantGlass({
     super.key,
     required this.child,
-    this.radius = 12,
+    this.radius = 18,
     this.blur = 0,
     this.padding,
     this.margin,
     this.color,
     this.gradient,
-    this.borderColor = PlantColors.divider,
+    this.borderColor = PlantColors.hairline,
     this.borderWidth = 1,
     this.shadows = const [],
     this.width,
@@ -44,7 +42,6 @@ class PlantGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderRadius = BorderRadius.circular(radius);
     final flat = gradient != null && gradient!.colors.length == 1;
     final surface = Container(
       width: width,
@@ -53,40 +50,35 @@ class PlantGlass extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: gradient == null
-            ? (color ?? PlantColors.glass)
+            ? (color ?? PlantColors.surface)
             : (flat ? gradient!.colors.first : null),
-        // Плоские градиенты сводим к сплошному цвету — как в Telegram.
         gradient: flat ? null : gradient,
-        borderRadius: borderRadius,
-        border: Border.all(color: borderColor, width: borderWidth),
+        borderRadius: BorderRadius.circular(radius),
+        border: borderWidth > 0
+            ? Border.all(color: borderColor, width: borderWidth)
+            : null,
         boxShadow: shadows,
       ),
       child: child,
     );
 
-    Widget result = surface;
-    if (margin != null) {
-      result = Padding(padding: margin!, child: result);
-    }
-    return result;
+    if (margin == null) return surface;
+    return Padding(padding: margin!, child: surface);
   }
 }
 
-/// Подложка шапки в стиле Telegram.
-///
-/// Ставится в `AppBar.flexibleSpace` — сплошной белый фон
-/// с тонким разделителем снизу (без размытия).
+/// Подложка шапки: фон приложения и тонкая линия снизу.
 class PlantGlassBar extends StatelessWidget {
   const PlantGlassBar({
     super.key,
     this.tint = const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [PlantColors.lime, PlantColors.lime],
+      colors: [PlantColors.chatBg, PlantColors.chatBg],
     ),
     this.blur = 0,
-    this.borderColor = PlantColors.divider,
-    this.shadowColor = const Color(0x00000),
+    this.borderColor = PlantColors.hairline,
+    this.shadowColor = const Color(0x00000000),
   });
 
   final Gradient tint;
@@ -105,17 +97,16 @@ class PlantGlassBar extends StatelessWidget {
   }
 }
 
-/// Круглая иконка-кнопка в стиле Telegram.
+/// Круглая иконка-кнопка.
 ///
-/// По умолчанию — прозрачная, с серой иконкой; [solid] даёт
-/// сплошную зелёную заливку (например, кнопка «написать»).
+/// [solid] даёт заливку бренда, [soft] — мягкую зелёную плашку.
 class GlassIconButton extends StatelessWidget {
   const GlassIconButton({
     super.key,
     required this.icon,
     this.onPressed,
     this.tooltip,
-    this.color = PlantColors.muted,
+    this.color = PlantColors.inkSoft,
     this.size = 40,
     this.iconSize = 20,
     this.gradient,
@@ -133,24 +124,25 @@ class GlassIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final button = Material(
-      color: Colors.transparent,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: solid
-                ? (gradient == null ? PlantColors.accent : gradient!.colors.first)
-                : (gradient == null ? null : gradient!.colors.first),
-          ),
-          child: Icon(icon, size: iconSize, color: color),
+    final background = solid
+        ? (gradient?.colors.first ?? PlantColors.brand)
+        : PlantColors.surfaceMuted;
+
+    final button = PressableScale(
+      onTap: onPressed,
+      scale: 0.92,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: background,
+        ),
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: solid ? Colors.white : color,
         ),
       ),
     );
@@ -160,10 +152,10 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// Панель нижней навигации в стиле Telegram.
+/// Панель нижней навигации.
 ///
-/// Плоская белая полоса во всю ширину с тонким разделителем сверху,
-/// иконки и подписи, активный пункт — зелёный.
+/// Выбранный пункт получает мягкую плашку-«пилюлю», иконка и подпись
+/// меняют цвет плавно, без рывков.
 class PlantNavBar extends StatelessWidget {
   const PlantNavBar({
     super.key,
@@ -181,14 +173,15 @@ class PlantNavBar extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Container(
       decoration: const BoxDecoration(
-        color: PlantColors.lime,
+        color: PlantColors.surface,
         border: Border(
-          top: BorderSide(color: PlantColors.divider, width: 1),
+          top: BorderSide(color: PlantColors.hairline, width: 1),
         ),
+        boxShadow: PlantColors.shadowFloating,
       ),
       padding: EdgeInsets.only(bottom: bottomInset),
       child: SizedBox(
-        height: 54,
+        height: 64,
         child: Row(
           children: [
             for (var i = 0; i < items.length; i++)
@@ -232,23 +225,43 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = selected ? PlantColors.accent : PlantColors.muted;
     return InkWell(
       onTap: onTap,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            selected ? item.selectedIcon : item.icon,
-            size: 24,
-            color: tint,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: selected ? 1 : 0),
+            duration: PlantMotion.base,
+            curve: PlantMotion.curve,
+            builder: (context, t, _) => Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 14 * t + 10,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: Color.lerp(
+                  Colors.transparent,
+                  PlantColors.brandWash,
+                  t,
+                ),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(
+                selected ? item.selectedIcon : item.icon,
+                size: 22,
+                color: Color.lerp(PlantColors.inkMuted, PlantColors.brand, t),
+              ),
+            ),
           ),
           const SizedBox(height: 2),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          AnimatedDefaultTextStyle(
+            duration: PlantMotion.base,
+            curve: PlantMotion.curve,
             style: PlantText.nav(selected: selected),
+            child: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],
       ),
@@ -256,27 +269,25 @@ class _NavButton extends StatelessWidget {
   }
 }
 
-/// Ручка-«грабер» для стеклянных шторок.
+/// Ручка-«грабер» для шторок.
 class GlassSheetHandle extends StatelessWidget {
   const GlassSheetHandle({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 42,
-      height: 4.5,
-      margin: const EdgeInsets.only(bottom: 8),
+      width: 38,
+      height: 4,
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: PlantColors.muted.withValues(alpha: 0.4),
+        color: PlantColors.hairline,
         borderRadius: BorderRadius.circular(4),
       ),
     );
   }
 }
 
-/// Нижняя шторка в стиле Telegram.
-///
-/// Белая панель со скруглением сверху и ручкой-грабером.
+/// Нижняя шторка.
 Future<T?> showPlantSheet<T>(
   BuildContext context, {
   required Widget child,
@@ -287,16 +298,16 @@ Future<T?> showPlantSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: const Color(0x5C0E1F17),
     builder: (sheetContext) => Container(
       decoration: const BoxDecoration(
-        color: PlantColors.lime,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        color: PlantColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: padding ??
           EdgeInsets.only(
-            top: 10,
-            bottom: 12 + MediaQuery.paddingOf(sheetContext).bottom,
+            top: 12,
+            bottom: 14 + MediaQuery.paddingOf(sheetContext).bottom,
           ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -309,7 +320,7 @@ Future<T?> showPlantSheet<T>(
   );
 }
 
-/// Пункт шторки (строка списка).
+/// Пункт шторки.
 class PlantSheetAction extends StatelessWidget {
   const PlantSheetAction({
     super.key,
@@ -317,7 +328,7 @@ class PlantSheetAction extends StatelessWidget {
     required this.label,
     this.subtitle,
     this.onTap,
-    this.color = PlantColors.darkGreen,
+    this.color = PlantColors.ink,
     this.danger = false,
   });
 
@@ -332,30 +343,45 @@ class PlantSheetAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final effective = danger ? PlantColors.danger : color;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                Icon(icon, size: 22, color: effective),
-                const SizedBox(width: 18),
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: danger
+                        ? PlantColors.danger.withValues(alpha: 0.1)
+                        : PlantColors.brandWash,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: danger ? PlantColors.danger : PlantColors.brandDeep,
+                  ),
+                ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         label,
-                        style: PlantText.title(size: 16, color: effective),
+                        style: PlantText.title(size: 15.5, color: effective),
                       ),
                       if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(subtitle!, style: PlantText.caption(size: 13)),
+                        const SizedBox(height: 1),
+                        Text(subtitle!, style: PlantText.caption(size: 12.5)),
                       ],
                     ],
                   ),
@@ -368,5 +394,3 @@ class PlantSheetAction extends StatelessWidget {
     );
   }
 }
-
-

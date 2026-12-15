@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
-import 'plant_glass.dart';
 
-/// Поле ввода PLANT в стиле Telegram: плоская серая заливка, скругление.
+/// Поле ввода PLANT.
+///
+/// Мягкая заливка в покое, белый фон и зелёная рамка в фокусе — состояние
+/// читается сразу, но без резких переходов.
 class PlantInput extends StatefulWidget {
   const PlantInput({
     super.key,
@@ -56,15 +59,18 @@ class _PlantInputState extends State<PlantInput> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: PlantMotion.base,
+      curve: PlantMotion.curve,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       decoration: BoxDecoration(
-        color: PlantColors.limeLight,
-        borderRadius: BorderRadius.circular(10),
+        color: _focused ? PlantColors.surface : PlantColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: _focused ? PlantColors.accent : Colors.transparent,
-          width: 1.4,
+          color: _focused ? PlantColors.brand : PlantColors.hairline,
+          width: _focused ? 1.6 : 1,
         ),
+        boxShadow: _focused ? PlantColors.shadowSoft : null,
       ),
       child: Row(
         children: [
@@ -72,7 +78,7 @@ class _PlantInputState extends State<PlantInput> {
             Icon(
               widget.icon,
               size: 20,
-              color: _focused ? PlantColors.accentDeep : PlantColors.muted,
+              color: _focused ? PlantColors.brand : PlantColors.inkMuted,
             ),
             const SizedBox(width: 12),
           ],
@@ -85,15 +91,14 @@ class _PlantInputState extends State<PlantInput> {
               textInputAction: widget.textInputAction,
               onSubmitted: widget.onSubmitted,
               autofocus: widget.autofocus,
-              cursorColor: PlantColors.accentDeep,
+              cursorColor: PlantColors.brand,
               cursorRadius: const Radius.circular(2),
-              style: PlantText.body(size: 15.5, weight: FontWeight.w400),
+              style: PlantText.body(size: 15.5),
               decoration: InputDecoration(
                 hintText: widget.hint,
                 hintStyle: PlantText.body(
                   size: 15,
-                  color: PlantColors.muted,
-                  weight: FontWeight.w400,
+                  color: PlantColors.inkMuted,
                 ),
                 isDense: true,
                 filled: false,
@@ -137,25 +142,29 @@ class PlantLabeledInput extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 7),
+          padding: const EdgeInsets.only(left: 4, bottom: 7),
           child: Text(
-            label.toUpperCase(),
-            style: PlantText.micro(color: PlantColors.forest, size: 11),
+            label,
+            style: PlantText.caption(
+              size: 12.5,
+              color: PlantColors.inkSoft,
+            ),
           ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
-            color: PlantColors.limeLight,
-            borderRadius: BorderRadius.circular(10),
+            color: PlantColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: PlantColors.hairline),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (icon != null) ...[
                 Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Icon(icon, size: 19, color: PlantColors.muted),
+                  padding: const EdgeInsets.only(top: 15),
+                  child: Icon(icon, size: 19, color: PlantColors.inkMuted),
                 ),
                 const SizedBox(width: 12),
               ],
@@ -165,16 +174,17 @@ class PlantLabeledInput extends StatelessWidget {
                   maxLines: maxLines,
                   keyboardType: keyboardType,
                   onSubmitted: onSubmitted,
-                  cursorColor: PlantColors.accentDeep,
-                  style: PlantText.body(size: 15.5, weight: FontWeight.w400),
+                  cursorColor: PlantColors.brand,
+                  style: PlantText.body(size: 15.5),
                   decoration: InputDecoration(
                     hintText: hint,
                     hintStyle: PlantText.body(
                       size: 15,
-                      color: PlantColors.muted,
+                      color: PlantColors.inkMuted,
                     ),
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                    filled: false,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 15),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
@@ -188,5 +198,3 @@ class PlantLabeledInput extends StatelessWidget {
     );
   }
 }
-
-

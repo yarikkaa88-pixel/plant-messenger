@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/plant_colors.dart';
 
-/// Фон приложения в стиле Telegram.
+/// Фон приложения.
 ///
-/// Сплошная светлая подложка и (опционально) деликатный
-/// «обойный» узор — как фон чата в Telegram.
+/// Ровный светлый слой и почти невидимый «обойный» узор: он даёт фактуру,
+/// но не спорит с содержимым.
 class PlantBackground extends StatelessWidget {
   const PlantBackground({
     super.key,
@@ -22,49 +22,41 @@ class PlantBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ColoredBox(color: gradient.colors.first),
-        if (pattern) const Positioned.fill(child: _PatternLayer()),
-        child,
-      ],
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: gradient),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (pattern)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _PlantPatternPainter()),
+              ),
+            ),
+          child,
+        ],
+      ),
     );
   }
 }
 
-class _PatternLayer extends StatelessWidget {
-  const _PatternLayer();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: CustomPaint(painter: _PlantPatternPainter()),
-    );
-  }
-}
-
-/// Деликатный «обойный» узор в духе фона чата Telegram.
+/// Узор из тонких линий: шаг крупный, контраст низкий.
 class _PlantPatternPainter extends CustomPainter {
+  const _PlantPatternPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = PlantColors.accent.withValues(alpha: 0.055)
+    final stroke = Paint()
+      ..color = PlantColors.brand.withValues(alpha: 0.035)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
 
-    final dot = Paint()
-      ..color = PlantColors.accent.withValues(alpha: 0.07)
-      ..style = PaintingStyle.fill;
-
-    const spacing = 96.0;
+    const spacing = 118.0;
     for (var y = -spacing; y < size.height + spacing; y += spacing) {
       final rowShift = ((y / spacing).round() % 2) * spacing / 2;
       for (var x = -spacing; x < size.width + spacing; x += spacing) {
-        final offset = Offset(x + rowShift, y);
-        _drawLeaf(canvas, offset, 10, paint);
-        canvas.drawCircle(offset + const Offset(30, 40), 2, dot);
+        _drawLeaf(canvas, Offset(x + rowShift, y), 9, stroke);
       }
     }
   }
@@ -85,4 +77,3 @@ class _PlantPatternPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
-

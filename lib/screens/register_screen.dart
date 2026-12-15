@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
+import '../theme/plant_typography.dart';
 import '../widgets/auth_error_text.dart';
 import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
+import '../widgets/plant_glass.dart';
 import '../widgets/plant_input.dart';
-import '../widgets/plant_title.dart';
 import 'home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -77,50 +79,93 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: PlantColors.chatBg,
       body: PlantBackground(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back_ios_new),
-                    color: PlantColors.darkGreen,
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 22),
+                  color: PlantColors.ink,
+                  style: IconButton.styleFrom(
+                    backgroundColor: PlantColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: PlantColors.hairline),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                const PlantTitle(),
-                const SizedBox(height: 20),
-                const PlantSubtitle(
-                  text:
-                      'Придумайте свой логин и пароль\nи введите номер телефона',
+                const SizedBox(height: 26),
+                FadeSlideIn(
+                  child: Text(
+                    'Создать аккаунт',
+                    style: PlantText.display(size: 26),
+                  ),
                 ),
-                const SizedBox(height: 32),
-                PlantInput(hint: 'ИМЯ', controller: _nameController),
-                const SizedBox(height: 14),
-                PlantInput(hint: 'ТЕГ (a-z, 0-9)', controller: _tagController),
-                const SizedBox(height: 14),
-                PlantInput(
-                  hint: 'ПАРОЛЬ',
-                  obscureText: true,
-                  controller: _passwordController,
+                const SizedBox(height: 8),
+                FadeSlideIn(
+                  index: 1,
+                  child: Text(
+                    'Имя, тег и пароль — остальное можно позже',
+                    style: PlantText.body(
+                      size: 14.5,
+                      color: PlantColors.inkSoft,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 14),
-                PlantInput(
-                  hint: 'НОМЕР ТЕЛЕФОНА',
-                  keyboardType: TextInputType.phone,
-                  controller: _phoneController,
+                const SizedBox(height: 26),
+                FadeSlideIn(
+                  index: 2,
+                  child: PlantGlass(
+                    radius: 24,
+                    shadows: PlantColors.shadowCard,
+                    borderColor: PlantColors.hairline,
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      children: [
+                        PlantInput(
+                          hint: 'Имя',
+                          icon: Icons.person_outline_rounded,
+                          controller: _nameController,
+                        ),
+                        const SizedBox(height: 12),
+                        PlantInput(
+                          hint: 'Тег (a-z, 0-9)',
+                          icon: Icons.alternate_email_rounded,
+                          controller: _tagController,
+                        ),
+                        const SizedBox(height: 12),
+                        PlantInput(
+                          hint: 'Пароль',
+                          icon: Icons.lock_outline_rounded,
+                          obscureText: true,
+                          controller: _passwordController,
+                        ),
+                        const SizedBox(height: 12),
+                        PlantInput(
+                          hint: 'Номер телефона',
+                          icon: Icons.phone_outlined,
+                          keyboardType: TextInputType.phone,
+                          controller: _phoneController,
+                        ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          AuthErrorText(message: _errorMessage!),
+                        ],
+                        const SizedBox(height: 18),
+                        PlantButton(
+                          label: 'Зарегистрироваться',
+                          loading: _loading,
+                          onPressed: _loading ? () {} : _submit,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const Spacer(),
-                if (_errorMessage != null) AuthErrorText(message: _errorMessage!),
-                PlantButton(
-                  label: _loading ? 'РЕГИСТРАЦИЯ...' : 'РЕГИСТРАЦИЯ',
-                  onPressed: _loading ? () {} : _submit,
-                ),
-                const SizedBox(height: 64),
               ],
             ),
           ),

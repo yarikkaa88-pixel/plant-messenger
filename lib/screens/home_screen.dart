@@ -13,6 +13,7 @@ import '../models/plant_user.dart';
 import '../services/notification_service.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/plant_avatar.dart';
 import '../widgets/plant_background.dart';
@@ -31,14 +32,17 @@ import 'search_channels_screen.dart';
 
 /// Главный экран PLANT в стиле Telegram: шапка, поиск, списки, навигация.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.initialTab = 2});
+
+  /// Вкладка при открытии: 0 — контакты, 1 — звонки, 2 — чаты, 3 — профиль.
+  final int initialTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 2;
+  late int _tab = widget.initialTab;
   int _chatSubTab = 0;
 
   final _searchController = TextEditingController();
@@ -150,19 +154,18 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
+                padding: const EdgeInsets.fromLTRB(18, 12, 8, 6),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         title,
-                        style: PlantText.display(size: 24),
+                        style: PlantText.display(size: 27),
                       ),
                     ),
                     if (_tab == 0 || _tab == 2)
-                      IconButton(
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        color: PlantColors.accent,
+                      _HeaderAction(
+                        icon: Icons.person_add_alt_1_rounded,
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -173,9 +176,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         },
                       ),
                     if (_tab == 2 && _chatSubTab == 1) ...[
-                      IconButton(
-                        icon: const Icon(Icons.search_rounded),
-                        color: PlantColors.accent,
+                      _HeaderAction(
+                        icon: Icons.search_rounded,
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -185,9 +187,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           );
                         },
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.add_rounded),
-                        color: PlantColors.accent,
+                      _HeaderAction(
+                        icon: Icons.add_rounded,
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -199,17 +200,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                     if (_tab == 2 && _chatSubTab == 0)
-                      IconButton(
-                        icon: const Icon(Icons.group_add_rounded),
-                        color: PlantColors.accent,
+                      _HeaderAction(
+                        icon: Icons.group_add_rounded,
                         onPressed: () => _showCreateGroupDialog(context),
                       ),
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-                child: PlantSearchField(
+              if (_tab != 3)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                  child: PlantSearchField(
                   controller: _searchController,
                   hint: _tab == 0
                       ? 'Поиск по нику или номеру'
@@ -367,7 +368,9 @@ class _ContactsList extends StatelessWidget {
       itemBuilder: (context, index) {
         final item = contacts[index];
         final user = item.user;
-        return _GlassListTile(
+        return FadeSlideIn(
+          index: index,
+          child: _GlassListTile(
           avatar: PlantAvatar.forUser(user, radius: 25),
           title: user.nickname,
           subtitle: '@${user.tag}',
@@ -391,6 +394,7 @@ class _ContactsList extends StatelessWidget {
               ),
             );
           },
+        ),
         );
       },
     );
@@ -427,7 +431,9 @@ class _CallsList extends StatelessWidget {
         final otherId = chat.otherUserId(data.currentUserId!);
         final user = otherId == null ? null : data.getUserById(otherId);
         final last = chat.lastMessage;
-        return _GlassListTile(
+        return FadeSlideIn(
+          index: index,
+          child: _GlassListTile(
           avatar: isGroup
               ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 25)
               : PlantAvatar.forUser(user, radius: 25),
@@ -438,6 +444,7 @@ class _CallsList extends StatelessWidget {
           trailing: last == null
               ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
               : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
+        ),
         );
       },
     );
@@ -808,9 +815,21 @@ class _ChatsList extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.chat_bubble_outline_rounded,
-                size: 64, color: PlantColors.accent.withValues(alpha: 0.35)),
-            const SizedBox(height: 14),
+            Container(
+              width: 76,
+              height: 76,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: PlantColors.brandWash,
+              ),
+              child: const Icon(
+                Icons.chat_bubble_outline_rounded,
+                size: 34,
+                color: PlantColors.brand,
+              ),
+            ),
+            const SizedBox(height: 16),
             Text('Нет чатов', style: PlantText.title(size: 18)),
             const SizedBox(height: 8),
             Text(
@@ -822,7 +841,7 @@ class _ChatsList extends StatelessWidget {
             SizedBox(
               width: 220,
               child: PlantButton(
-                label: 'НАЙТИ ЧЕЛОВЕКА',
+                label: 'Найти человека',
                 icon: Icons.search_rounded,
                 height: 50,
                 onPressed: () {
@@ -856,7 +875,9 @@ class _ChatsList extends StatelessWidget {
         final otherId = isGroup ? null : chat.otherUserId(data.currentUserId!);
         final user = otherId == null ? null : data.getUserById(otherId);
         final last = chat.lastMessage;
-        return _GlassListTile(
+        return FadeSlideIn(
+          index: index,
+          child: _GlassListTile(
           avatar: isGroup
               ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
               : PlantAvatar.forUser(user, radius: 27),
@@ -877,6 +898,7 @@ class _ChatsList extends StatelessWidget {
               ),
             );
           },
+        ),
         );
       },
     );
@@ -961,7 +983,9 @@ class _ChannelsList extends StatelessWidget {
         final isOwner = channel.isOwner(data.currentUserId!);
         final last = channel.lastPost;
 
-        return _GlassListTile(
+        return FadeSlideIn(
+          index: index,
+          child: _GlassListTile(
           avatar: PlantAvatar.forChannel(channel, radius: 27),
           title: channel.name,
           badge: isOwner ? 'владелец' : null,
@@ -985,6 +1009,7 @@ class _ChannelsList extends StatelessWidget {
               ),
             );
           },
+        ),
         );
       },
     );
@@ -1006,44 +1031,52 @@ class _SubTabSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: PlantColors.limeLight,
-        borderRadius: BorderRadius.circular(10),
+        color: PlantColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
           for (var i = 0; i < _items.length; i++)
             Expanded(
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(i),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  duration: PlantMotion.base,
+                  curve: PlantMotion.curve,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
-                    color: i == index ? PlantColors.lime : null,
-                    borderRadius: BorderRadius.circular(8),
+                    color: i == index ? PlantColors.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    boxShadow: i == index ? PlantColors.shadowSoft : null,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        _items[i].icon,
-                        size: 17,
-                        color: i == index
-                            ? PlantColors.accentDeep
-                            : PlantColors.muted,
+                      AnimatedContainer(
+                        duration: PlantMotion.base,
+                        curve: PlantMotion.curve,
+                        child: Icon(
+                          _items[i].icon,
+                          size: 17,
+                          color: i == index
+                              ? PlantColors.brand
+                              : PlantColors.inkMuted,
+                        ),
                       ),
                       const SizedBox(width: 7),
-                      Text(
-                        _items[i].label,
+                      AnimatedDefaultTextStyle(
+                        duration: PlantMotion.base,
+                        curve: PlantMotion.curve,
                         style: PlantText.button(
-                          size: 14,
+                          size: 13.5,
                           color: i == index
-                              ? PlantColors.accentDeep
-                              : PlantColors.muted,
+                              ? PlantColors.brandDeep
+                              : PlantColors.inkMuted,
                         ),
+                        child: Text(_items[i].label),
                       ),
                     ],
                   ),
@@ -1078,72 +1111,70 @@ class _GlassListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Ink(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-            child: Row(
-              children: [
-                avatar,
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 9),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: PlantText.title(size: 16),
-                              ),
-                            ),
-                            if (badge != null) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: PlantColors.accent
-                                      .withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  badge!,
-                                  style: PlantText.micro(
-                                    size: 11,
-                                    color: PlantColors.accentDeep,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
+    return InkWell(
+      onTap: onTap,
+      splashColor: PlantColors.brandWash.withValues(alpha: 0.5),
+      highlightColor: Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+        child: Row(
+          children: [
+            avatar,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: PlantText.caption(size: 14),
+                          style: PlantText.title(size: 16),
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: PlantColors.brandWash,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: PlantText.micro(
+                              size: 10.5,
+                              color: PlantColors.brandDeep,
+                            ),
+                          ),
                         ),
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PlantText.caption(
+                      size: 13.5,
+                      color: PlantColors.inkSoft,
                     ),
                   ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  trailing!,
                 ],
-              ],
+              ),
             ),
-          ),
+            if (trailing != null) ...[
+              const SizedBox(width: 10),
+              trailing!,
+            ],
+          ],
         ),
       ),
     );
@@ -1268,6 +1299,37 @@ class _ProfileSwitchRow extends StatelessWidget {
             onChanged: onChanged,
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Круглая кнопка действия в шапке.
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({required this.icon, required this.onPressed});
+
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: PressableScale(
+        onTap: onPressed,
+        scale: 0.9,
+        child: Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: PlantColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: PlantColors.hairline),
+          ),
+          child: Icon(icon, size: 19, color: PlantColors.brandDeep),
+        ),
       ),
     );
   }

@@ -63,7 +63,33 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.light,
+      themeAnimationDuration: const Duration(milliseconds: 220),
       home: isLoggedIn ? const HomeScreen() : const WelcomeScreen(),
+      builder: (context, child) {
+        final width = MediaQuery.sizeOf(context).width;
+        if (width <= 560) return child!;
+        // На широком экране держим «телефонную» колонку по центру.
+        return ColoredBox(
+          color: const Color(0xFFEDF2EF),
+          child: Center(
+            child: Container(
+              width: 460,
+              clipBehavior: Clip.antiAlias,
+              decoration: const BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x1A0E1F17),
+                    blurRadius: 40,
+                    offset: Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -2,58 +2,186 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'plant_colors.dart';
+import 'plant_motion.dart';
 
-/// Централизованная тема PLANT в стиле Telegram.
+/// Тема приложения.
 ///
-/// Плоские белые поверхности, зелёный акцент и разделители-
-/// хэйрлайны — как в светлой теме Telegram.
+/// Material 3, светлая схема, один зелёный акцент. Здесь же подключён общий
+/// переход между экранами, поэтому навигация плавная везде, включая
+/// `MaterialPageRoute` в старом коде.
 abstract final class AppTheme {
-  /// Основная (светлая) тема приложения.
-  static final ThemeData theme = _buildTheme();
+  static final ThemeData theme = _build();
 
-  /// Тёмная тема — Telegram-тёмная с зелёным акцентом.
-  static final ThemeData darkTheme = _buildTheme(brightness: Brightness.dark);
+  /// Приложение пока светлое; тёмная схема отдаёт ту же тему, чтобы
+  /// системный режим не ломал цвета.
+  static ThemeData get darkTheme => theme;
 
-  static ThemeData _buildTheme({Brightness brightness = Brightness.light}) {
-    final isDark = brightness == Brightness.dark;
-    final background = isDark ? const Color(0xFF17212B) : PlantColors.lime;
-    final surface = isDark ? const Color(0xFF1E2A33) : PlantColors.lime;
-    final onSurface = isDark ? const Color(0xFFF5F5F5) : PlantColors.darkGreen;
-    final divider = isDark ? const Color(0xFF2A3944) : PlantColors.divider;
-
-    return ThemeData(
+  static ThemeData _build() {
+    final base = ThemeData(
       useMaterial3: true,
-      brightness: brightness,
-      scaffoldBackgroundColor: background,
-      canvasColor: Colors.transparent,
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: PlantColors.chatBg,
+      canvasColor: PlantColors.chatBg,
       splashFactory: InkRipple.splashFactory,
-      dividerColor: divider,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: PlantColors.accent,
-        brightness: brightness,
-        primary: PlantColors.accent,
-        onPrimary: PlantColors.onAccent,
-        secondary: PlantColors.accent,
-        onSecondary: PlantColors.onAccent,
-        tertiary: PlantColors.accentDeep,
-        surface: surface,
-        onSurface: onSurface,
+      visualDensity: VisualDensity.standard,
+    );
+
+    final textTheme = GoogleFonts.nunitoTextTheme(base.textTheme).apply(
+      bodyColor: PlantColors.ink,
+      displayColor: PlantColors.ink,
+    );
+
+    return base.copyWith(
+      textTheme: textTheme,
+      colorScheme: const ColorScheme.light(
+        primary: PlantColors.brand,
+        onPrimary: Colors.white,
+        primaryContainer: PlantColors.brandWash,
+        onPrimaryContainer: PlantColors.brandDeep,
+        secondary: PlantColors.brandBright,
+        onSecondary: Colors.white,
+        secondaryContainer: PlantColors.brandWash,
+        onSecondaryContainer: PlantColors.brandDeep,
+        surface: PlantColors.surface,
+        onSurface: PlantColors.ink,
+        surfaceContainerHighest: PlantColors.surfaceMuted,
+        onSurfaceVariant: PlantColors.inkSoft,
+        outline: PlantColors.hairline,
+        outlineVariant: PlantColors.hairline,
+        error: PlantColors.danger,
+        onError: Colors.white,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PlantPageTransitionsBuilder(),
+          TargetPlatform.iOS: PlantPageTransitionsBuilder(),
+          TargetPlatform.macOS: PlantPageTransitionsBuilder(),
+          TargetPlatform.windows: PlantPageTransitionsBuilder(),
+          TargetPlatform.linux: PlantPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: PlantPageTransitionsBuilder(),
+        },
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: isDark ? const Color(0xFF1E2A33) : PlantColors.lime,
-        foregroundColor: onSurface,
+        backgroundColor: PlantColors.chatBg,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: PlantColors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: PlantColors.ink,
+        ),
+        iconTheme: const IconThemeData(color: PlantColors.ink, size: 22),
       ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: isDark ? const Color(0xFF1E2A33) : Colors.white,
+      dividerTheme: const DividerThemeData(
+        color: PlantColors.hairline,
+        thickness: 1,
+        space: 1,
+      ),
+      iconTheme: const IconThemeData(color: PlantColors.inkSoft, size: 22),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: PlantColors.brand,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: PlantColors.brand,
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 14.5,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: PlantColors.ink,
+          side: const BorderSide(color: PlantColors.hairline),
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: PlantColors.ink,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: Colors.white,
+          fontSize: 14.5,
+        ),
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
-      snackBarTheme: const SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
+      dialogTheme: DialogThemeData(
+        backgroundColor: PlantColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: PlantColors.ink,
+        ),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          fontSize: 15,
+          color: PlantColors.inkSoft,
+          height: 1.35,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: PlantColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        modalBackgroundColor: PlantColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: PlantColors.brand,
+        linearTrackColor: PlantColors.surfaceMuted,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: PlantColors.surfaceMuted,
+        hintStyle: textTheme.bodyMedium?.copyWith(
+          fontSize: 15,
+          color: PlantColors.inkMuted,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: PlantColors.brand, width: 1.6),
+        ),
       ),
     );
   }

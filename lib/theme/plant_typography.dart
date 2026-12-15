@@ -3,17 +3,17 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'plant_colors.dart';
 
-/// Типографика PLANT в стиле Telegram.
+/// Типографика PLANT.
 ///
-/// Единый шрифт интерфейса (Nunito), плотные тяжёлые заголовки
-/// без засечек и без декоративного трекинга.
+/// Один шрифт (Nunito), спокойная шкала и плотные заголовки. Крупные размеры
+/// держим только для заголовков экранов — остальное в диапазоне 11–17.
 abstract final class PlantText {
-  /// Крупный заголовок экрана (как «Telegram» в шапке).
+  /// Крупный заголовок экрана.
   static TextStyle display({
-    double size = 26,
-    Color color = PlantColors.darkGreen,
-    double letterSpacing = -0.2,
-    FontWeight weight = FontWeight.w700,
+    double size = 28,
+    Color color = PlantColors.ink,
+    double letterSpacing = -0.4,
+    FontWeight weight = FontWeight.w800,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
@@ -23,38 +23,39 @@ abstract final class PlantText {
         height: 1.15,
       );
 
-  /// Заголовок строки списка (имя чата/контакта).
+  /// Заголовок строки списка.
   static TextStyle title({
     double size = 16.5,
-    Color color = PlantColors.darkGreen,
+    Color color = PlantColors.ink,
     FontWeight weight = FontWeight.w700,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
         fontWeight: weight,
         color: color,
-        letterSpacing: 0,
-        height: 1.2,
+        letterSpacing: -0.1,
+        height: 1.25,
       );
 
   /// Название в шапке чата.
   static TextStyle header({
-    double size = 16.5,
-    Color color = PlantColors.darkGreen,
+    double size = 17,
+    Color color = PlantColors.ink,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
         fontWeight: FontWeight.w700,
         color: color,
-        letterSpacing: 0,
+        letterSpacing: -0.2,
+        height: 1.2,
       );
 
   /// Обычный текст.
   static TextStyle body({
-    double size = 15,
-    Color color = PlantColors.darkGreen,
+    double size = 15.5,
+    Color color = PlantColors.ink,
     FontWeight weight = FontWeight.w400,
-    double height = 1.3,
+    double height = 1.35,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
@@ -63,49 +64,49 @@ abstract final class PlantText {
         height: height,
       );
 
-  /// Подпись/вторичный текст (последнее сообщение в списке).
+  /// Подпись/вторичный текст.
   static TextStyle caption({
-    double size = 14,
-    Color color = PlantColors.muted,
-    FontWeight weight = FontWeight.w400,
+    double size = 13.5,
+    Color color = PlantColors.inkMuted,
+    FontWeight weight = FontWeight.w500,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
         fontWeight: weight,
         color: color,
-        height: 1.25,
+        height: 1.3,
       );
 
-  /// Мелкая метка (таймстемпы, счётчики).
+  /// Мелкая метка: таймстемпы, счётчики, бейджи.
   static TextStyle micro({
-    double size = 12,
-    Color color = PlantColors.muted,
-    FontWeight weight = FontWeight.w400,
+    double size = 11.5,
+    Color color = PlantColors.inkMuted,
+    FontWeight weight = FontWeight.w600,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
         fontWeight: weight,
         color: color,
-        height: 1.1,
+        height: 1.2,
       );
 
-  /// Текст на кнопках (без капса и трекинга — как в Telegram).
+  /// Текст на кнопках.
   static TextStyle button({
     double size = 15.5,
     Color color = PlantColors.onAccent,
   }) =>
       GoogleFonts.nunito(
         fontSize: size,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: color,
         letterSpacing: 0,
       );
 
-  /// Подпись в навигации (компактная, как в нижнем баре Telegram).
+  /// Подпись в нижней навигации.
   static TextStyle nav({bool selected = false}) => GoogleFonts.nunito(
         fontSize: 10.5,
-        fontWeight: FontWeight.w600,
-        color: selected ? PlantColors.accent : PlantColors.muted,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+        color: selected ? PlantColors.brand : PlantColors.inkMuted,
         letterSpacing: 0,
       );
 }

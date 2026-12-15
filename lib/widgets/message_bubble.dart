@@ -6,11 +6,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/plant_message.dart';
 import '../theme/plant_colors.dart';
+import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
 import 'plant_glass.dart';
 
-/// Пузырь сообщения в стиле Telegram: светло-зелёный для исходящих,
-/// белый для входящих, «хвостик» и компактная строка статуса.
+/// Пузырь сообщения.
+///
+/// Исходящие — мягкая зелень без рамки, входящие — белая карточка.
+/// Угол со стороны автора срезан: он и заменяет «хвостик».
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
@@ -59,53 +62,70 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onLongPress: isMine ? () => _showMenu(context) : null,
-      child: Align(
-        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 5),
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-          ),
-          padding: const EdgeInsets.fromLTRB(11, 7, 11, 5),
-          decoration: BoxDecoration(
-            color: isMine ? PlantColors.bubbleSent : PlantColors.bubbleReceived,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(12),
-              topRight: const Radius.circular(12),
-              bottomLeft: Radius.circular(isMine ? 12 : 2),
-              bottomRight: Radius.circular(isMine ? 2 : 12),
+    const radius = Radius.circular(18);
+    const tail = Radius.circular(6);
+
+    return FadeSlideIn(
+      index: 0,
+      offset: const Offset(0, 0.2),
+      duration: const Duration(milliseconds: 190),
+      child: GestureDetector(
+        onLongPress: isMine ? () => _showMenu(context) : null,
+        child: Align(
+          alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            margin: EdgeInsets.only(
+              bottom: 6,
+              left: isMine ? 42 : 0,
+              right: isMine ? 0 : 42,
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _MessageContent(message: message, isMine: isMine),
-              const SizedBox(height: 3),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    _formatTime(message.sentAt),
-                    style: PlantText.micro(
-                      size: 11.5,
-                      color: isMine
-                          ? PlantColors.accentDeep.withValues(alpha: 0.85)
-                          : PlantColors.muted,
-                    ),
-                  ),
-                  if (isMine) ...[
-                    const SizedBox(width: 3),
-                    const Icon(
-                      Icons.done_all_rounded,
-                      size: 14,
-                      color: PlantColors.readTick,
-                    ),
-                  ],
-                ],
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.76,
+            ),
+            padding: const EdgeInsets.fromLTRB(13, 8, 12, 7),
+            decoration: BoxDecoration(
+              gradient: isMine ? PlantColors.bubbleSentGradient : null,
+              color: isMine ? null : PlantColors.bubbleReceived,
+              borderRadius: BorderRadius.only(
+                topLeft: radius,
+                topRight: radius,
+                bottomLeft: isMine ? radius : tail,
+                bottomRight: isMine ? tail : radius,
               ),
-            ],
+              border: isMine
+                  ? null
+                  : Border.all(color: PlantColors.hairline),
+              boxShadow: PlantColors.shadowSoft,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _MessageContent(message: message, isMine: isMine),
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      _formatTime(message.sentAt),
+                      style: PlantText.micro(
+                        size: 11,
+                        color: isMine
+                            ? PlantColors.brandDeep.withValues(alpha: 0.7)
+                            : PlantColors.inkMuted,
+                      ),
+                    ),
+                    if (isMine) ...[
+                      const SizedBox(width: 3),
+                      const Icon(
+                        Icons.done_all_rounded,
+                        size: 14,
+                        color: PlantColors.readTick,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -113,7 +133,8 @@ class MessageBubble extends StatelessWidget {
   }
 
   String _formatTime(DateTime dt) {
-    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    return '${dt.hour.toString().padLeft(2, '0')}:'
+        '${dt.minute.toString().padLeft(2, '0')}';
   }
 }
 
@@ -126,16 +147,13 @@ class _MessageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = PlantColors.darkGreen;
-
     return switch (message.type) {
       MessageType.text => Text(
           message.content,
           style: PlantText.body(
             size: 15,
-            color: textColor,
-            weight: FontWeight.w400,
-            height: 1.3,
+            color: PlantColors.ink,
+            height: 1.35,
           ),
         ),
       MessageType.photo => _PhotoContent(path: message.content),
@@ -163,12 +181,12 @@ class _PhotoContent extends StatelessWidget {
     if (provider == null) return;
     showDialog(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.85),
+      barrierColor: const Color(0xD90E1F17),
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.all(16),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           child: InteractiveViewer(
             child: Image(image: provider, fit: BoxFit.contain),
           ),
@@ -199,7 +217,7 @@ class _PhotoContent extends StatelessWidget {
     return GestureDetector(
       onTap: () => _openImage(context),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Image(
           image: provider,
           width: double.infinity,
@@ -210,7 +228,7 @@ class _PhotoContent extends StatelessWidget {
   }
 }
 
-/// Видеокружок: круглый превью-элемент с бликом.
+/// Видеокружок.
 class VideoCircleBubble extends StatelessWidget {
   const VideoCircleBubble({super.key, required this.path});
 
@@ -243,27 +261,27 @@ class VideoCircleBubble extends StatelessWidget {
     return GestureDetector(
       onTap: _openVideo,
       child: Container(
-        width: 138,
-        height: 138,
+        width: 136,
+        height: 136,
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
-          color: PlantColors.accentDeep,
+          gradient: PlantColors.brandGradient,
         ),
         child: Stack(
           alignment: Alignment.center,
           children: [
             Icon(
-              Icons.play_circle_fill_rounded,
-              size: 54,
-              color: Colors.white.withValues(alpha: 0.92),
+              Icons.play_arrow_rounded,
+              size: 46,
+              color: Colors.white.withValues(alpha: 0.95),
             ),
             Positioned(
-              bottom: 14,
+              bottom: 16,
               child: Text(
                 'видеокружок',
                 style: PlantText.micro(
                   size: 10,
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Colors.white.withValues(alpha: 0.85),
                 ),
               ),
             ),
@@ -294,19 +312,19 @@ class _FileContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = PlantColors.accentDeep;
+    const tint = PlantColors.brandDeep;
     return GestureDetector(
       onTap: _openFile,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: PlantColors.accent.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
+          color: PlantColors.surface.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.insert_drive_file_rounded, color: tint, size: 20),
+            const Icon(Icons.insert_drive_file_rounded, color: tint, size: 20),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -316,12 +334,10 @@ class _FileContent extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Icon(Icons.open_in_new_rounded, size: 15, color: tint),
+            const Icon(Icons.open_in_new_rounded, size: 15, color: tint),
           ],
         ),
       ),
     );
   }
 }
-
-
