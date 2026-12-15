@@ -1,0 +1,30 @@
+# Пингует API, чтобы бесплатный инстанс Render не засыпал после 15 минут простоя.
+# Без этого первый запрос приложения ждёт 30–60 секунд (холодный старт).
+
+name: Keep API awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping health endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Ping /api/health
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 \
+              https://plant-api-n9p4.onrender.com/api/health || true)
+            echo "attempt $attempt -> $code"
+            if [ "$code" = "200" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::API не ответил после трёх попыток"
+          exit 1

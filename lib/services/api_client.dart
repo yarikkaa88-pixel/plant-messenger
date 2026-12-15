@@ -207,15 +207,22 @@ class ApiClient {
   }
 
   Future<bool> checkHealth() async {
-    try {
-      final resolvedBaseUrl = await _resolveBaseUrl();
-      final response = await _client
-          .get(Uri.parse('$resolvedBaseUrl/api/health'))
-          .timeout(const Duration(seconds: 5));
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
+    final resolvedBaseUrl = await _resolveBaseUrl();
+    // Free-планы хостингов (Render и подобные) засыпают и отвечают до минуты,
+    // поэтому даём запас по времени и одну повторную попытку.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await _client
+            .get(Uri.parse('$resolvedBaseUrl/api/health'))
+            .timeout(const Duration(seconds: 45));
+        if (response.statusCode == 200) return true;
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
     }
+    return false;
   }
 
   Future<String> _resolveBaseUrl() async {
