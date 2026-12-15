@@ -30,7 +30,9 @@ function userToJson(row) {
     phone: phone,
     avatarColor: row.avatarColor,
     online: false,
-    avatarPath: row.avatarPath || null,
+    avatarPath: row.avatarPath
+      ? (row.avatarPath.startsWith('data:') ? `/api/media/user/${row.id}` : row.avatarPath)
+      : null,
     hidePhone,
     coins: row.coins || 0,
   };

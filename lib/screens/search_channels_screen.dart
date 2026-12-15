@@ -65,15 +65,10 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
       body: PlantBackground(
         child: Column(
           children: [
-            SizedBox(
-              height: kToolbarHeight + MediaQuery.paddingOf(context).top,
-            ),
+            SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: PlantSearchField(
-                hint: 'Введите название канала...',
-                onChanged: _search,
-              ),
+              child: PlantSearchField(hint: 'Введите название канала...', onChanged: _search),
             ),
             if (_loading)
               const Padding(
@@ -85,10 +80,7 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Text(
                   'Каналы не найдены',
-                  style: PlantText.body(
-                    color: PlantColors.muted,
-                    weight: FontWeight.w700,
-                  ),
+                  style: PlantText.body(color: PlantColors.muted, weight: FontWeight.w700),
                 ),
               )
             else
@@ -98,10 +90,8 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                   itemCount: _results.length,
                   itemBuilder: (context, index) {
                     final channel = _results[index];
-                    final isSubscribed = currentId != null &&
-                        channel.isSubscribed(currentId);
-                    final isOwner =
-                        currentId != null && channel.isOwner(currentId);
+                    final isSubscribed = currentId != null && channel.isSubscribed(currentId);
+                    final isOwner = currentId != null && channel.isOwner(currentId);
 
                     return Column(
                       children: [
@@ -111,23 +101,18 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                             onTap: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      ChannelScreen(channelId: channel.id),
-                                ),
+                                MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: channel.id)),
                               );
                             },
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                               child: Row(
                                 children: [
                                   PlantAvatar.forChannel(channel, radius: 24),
                                   const SizedBox(width: 13),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
@@ -135,32 +120,21 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                                               child: Text(
                                                 channel.name,
                                                 maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
-                                                style: PlantText.title(
-                                                    size: 16),
+                                                overflow: TextOverflow.ellipsis,
+                                                style: PlantText.title(size: 16),
                                               ),
                                             ),
                                             if (isOwner) ...[
                                               const SizedBox(width: 8),
                                               Container(
-                                                padding: const EdgeInsets
-                                                    .symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 2),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                 decoration: BoxDecoration(
-                                                  color: PlantColors.accent
-                                                      .withValues(alpha: 0.16),
-                                                  borderRadius:
-                                                      BorderRadius.circular(9),
+                                                  color: PlantColors.accent.withValues(alpha: 0.16),
+                                                  borderRadius: BorderRadius.circular(9),
                                                 ),
                                                 child: Text(
                                                   'владелец',
-                                                  style: PlantText.micro(
-                                                    size: 10.5,
-                                                    color: PlantColors
-                                                        .accentDeep,
-                                                  ),
+                                                  style: PlantText.micro(size: 10.5, color: PlantColors.accentDeep),
                                                 ),
                                               ),
                                             ],
@@ -172,8 +146,7 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                                             channel.description,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: PlantText.caption(
-                                                size: 13.5),
+                                            style: PlantText.caption(size: 13.5),
                                           ),
                                         ],
                                       ],
@@ -183,52 +156,41 @@ class _SearchChannelsScreenState extends State<SearchChannelsScreen> {
                                   if (isOwner)
                                     const SizedBox.shrink()
                                   else if (isSubscribed)
-                                    const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: PlantColors.accent,
-                                      size: 22,
-                                    )
+                                    const Icon(Icons.check_circle_rounded, color: PlantColors.accent, size: 22)
                                   else
                                     PlantPillButton(
                                       label: 'Подписаться',
                                       icon: Icons.add_rounded,
                                       onPressed: () async {
-                                        await data
-                                            .subscribeToChannel(channel.id);
+                                        await data.subscribeToChannel(channel.id);
                                         if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
                                               content: Text(
                                                 'Подписан на канал',
-                                                style: PlantText.body(
-                                                    color: Colors.white),
+                                                style: PlantText.body(color: Colors.white),
                                               ),
-                                              backgroundColor:
-                                                  PlantColors.accent,
+                                              backgroundColor: PlantColors.accent,
                                             ),
                                           );
                                         }
                                         _search(_queryController.text);
                                       },
                                     ),
-                                                                  ],
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        const Divider(
-                                                            height: 1,
-                                                            indent: 66,
-                                                            color: PlantColors.divider),
-                                                      ],
-                                                    );
-                                                  },
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1, indent: 66, color: PlantColors.divider),
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

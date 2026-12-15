@@ -6,7 +6,6 @@ import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
-import '../widgets/plant_glass.dart';
 import '../widgets/plant_input.dart';
 import 'channel_screen.dart';
 
@@ -52,9 +51,7 @@ class _CreateChannelScreenState extends State<CreateChannelScreen> {
     try {
       // Предварительная проверка: канал с таким названием уже существует
       final existing = await PlantDataService.instance.searchChannels(name);
-      final duplicate = existing.any(
-        (c) => c.name.trim().toLowerCase() == name.toLowerCase(),
-      );
+      final duplicate = existing.any((c) => c.name.trim().toLowerCase() == name.toLowerCase());
       if (duplicate) {
         _showError('Канал с таким названием уже существует');
         return;
@@ -66,12 +63,7 @@ class _CreateChannelScreenState extends State<CreateChannelScreen> {
       );
 
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => ChannelScreen(channelId: channel.id),
-        ),
-      );
+      Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: channel.id)));
     } catch (e) {
       _showError('$e');
     } finally {
@@ -90,19 +82,12 @@ class _CreateChannelScreenState extends State<CreateChannelScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: const Border(
-          bottom: BorderSide(color: PlantColors.divider, width: 1),
-        ),
+        shape: const Border(bottom: BorderSide(color: PlantColors.divider, width: 1)),
         title: Text('Новый канал', style: PlantText.header(size: 17)),
       ),
       body: PlantBackground(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            kToolbarHeight + MediaQuery.paddingOf(context).top + 24,
-            24,
-            24,
-          ),
+          padding: EdgeInsets.fromLTRB(24, kToolbarHeight + MediaQuery.paddingOf(context).top + 24, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -121,12 +106,7 @@ class _CreateChannelScreenState extends State<CreateChannelScreen> {
                 controller: _descController,
               ),
               const Spacer(),
-              PlantButton(
-                label: 'СОЗДАТЬ КАНАЛ',
-                icon: Icons.add_rounded,
-                loading: _creating,
-                onPressed: _create,
-              ),
+              PlantButton(label: 'СОЗДАТЬ КАНАЛ', icon: Icons.add_rounded, loading: _creating, onPressed: _create),
             ],
           ),
         ),

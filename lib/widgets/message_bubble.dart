@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/plant_message.dart';
+import '../services/media_url.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
@@ -15,13 +16,7 @@ import 'plant_glass.dart';
 /// Исходящие — мягкая зелень без рамки, входящие — белая карточка.
 /// Угол со стороны автора срезан: он и заменяет «хвостик».
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({
-    super.key,
-    required this.message,
-    required this.isMine,
-    this.onDelete,
-    this.onEdit,
-  });
+  const MessageBubble({super.key, required this.message, required this.isMine, this.onDelete, this.onEdit});
 
   final PlantMessage message;
   final bool isMine;
@@ -62,8 +57,7 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = Radius.circular(18);
-    const tail = Radius.circular(6);
+    const radius = Radius.circular(12);
 
     return FadeSlideIn(
       index: 0,
@@ -74,34 +68,20 @@ class MessageBubble extends StatelessWidget {
         child: Align(
           alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            margin: EdgeInsets.only(
-              bottom: 6,
-              left: isMine ? 42 : 0,
-              right: isMine ? 0 : 42,
-            ),
+            margin: EdgeInsets.only(bottom: 3, left: isMine ? 48 : 0, right: isMine ? 0 : 48),
             constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.76,
+              maxWidth: MediaQuery.sizeOf(context).width * 0.76 > 520 ? 520 : MediaQuery.sizeOf(context).width * 0.76,
             ),
-            padding: const EdgeInsets.fromLTRB(13, 8, 12, 7),
+            padding: const EdgeInsets.fromLTRB(11, 7, 11, 6),
             decoration: BoxDecoration(
-              gradient: isMine ? PlantColors.bubbleSentGradient : null,
-              color: isMine ? null : PlantColors.bubbleReceived,
-              borderRadius: BorderRadius.only(
-                topLeft: radius,
-                topRight: radius,
-                bottomLeft: isMine ? radius : tail,
-                bottomRight: isMine ? tail : radius,
-              ),
-              border: isMine
-                  ? null
-                  : Border.all(color: PlantColors.hairline),
-              boxShadow: PlantColors.shadowSoft,
+              color: isMine ? PlantColors.bubbleSent : PlantColors.bubbleReceived,
+              borderRadius: BorderRadius.all(radius),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _MessageContent(message: message, isMine: isMine),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -109,18 +89,12 @@ class MessageBubble extends StatelessWidget {
                       _formatTime(message.sentAt),
                       style: PlantText.micro(
                         size: 11,
-                        color: isMine
-                            ? PlantColors.brandDeep.withValues(alpha: 0.7)
-                            : PlantColors.inkMuted,
+                        color: isMine ? PlantColors.brandDeep.withValues(alpha: 0.7) : PlantColors.inkMuted,
                       ),
                     ),
                     if (isMine) ...[
                       const SizedBox(width: 3),
-                      const Icon(
-                        Icons.done_all_rounded,
-                        size: 14,
-                        color: PlantColors.readTick,
-                      ),
+                      const Icon(Icons.done_all_rounded, size: 14, color: PlantColors.readTick),
                     ],
                   ],
                 ),
@@ -148,82 +122,154 @@ class _MessageContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (message.type) {
-      MessageType.text => Text(
-          message.content,
-          style: PlantText.body(
-            size: 15,
-            color: PlantColors.ink,
-            height: 1.35,
-          ),
-        ),
+      MessageType.text => Text(message.content, style: PlantText.body(size: 15, color: PlantColors.ink, height: 1.35)),
       MessageType.photo => _PhotoContent(path: message.content),
       MessageType.videoCircle => VideoCircleBubble(path: message.content),
-      MessageType.file => _FileContent(
-          fileName: message.fileName ?? 'Файл',
-          fileUrl: message.content,
-          isMine: isMine,
-        ),
+      MessageType.file => _FileContent(fileName: message.fileName ?? 'Файл', fileUrl: message.content, isMine: isMine),
     };
   }
 }
 
-class _PhotoContent extends StatelessWidget {
+class _PhotoContent extends StatefulWidget {
   const _PhotoContent({required this.path});
 
   final String path;
 
-  bool get _isNetwork =>
-      path.startsWith('http://') || path.startsWith('https://');
-  bool get _isDataUrl => path.startsWith('data:');
+  @override
+  State<_PhotoContent> createState() => _PhotoContentState();
+}
 
-  void _openImage(BuildContext context) {
-    final provider = _makeProvider();
+class _PhotoContentState extends State<_PhotoContent> {
+  int _attempt = 0;
+
+  void _retry() {
+    final provider = mediaImageProvider(widget.path);
+    if (provider != null) imageCache.evict(provider);
+    setState(() => _attempt++);
+  }
+
+  void _openFullScreen() {
+    final provider = mediaImageProvider(widget.path);
     if (provider == null) return;
-    showDialog(
+    showDialog<void>(
       context: context,
-      barrierColor: const Color(0xD90E1F17),
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: InteractiveViewer(
-            child: Image(image: provider, fit: BoxFit.contain),
+      barrierColor: const Color(0xF20B140F),
+      builder: (ctx) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(ctx).pop(),
+              child: InteractiveViewer(
+                maxScale: 4,
+                child: Center(
+                  child: Image(
+                    image: provider,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: IconButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = mediaImageProvider(widget.path);
+    if (provider == null) return _missing();
+
+    return GestureDetector(
+      onTap: _openFullScreen,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320, minWidth: 180),
+          child: Image(
+            key: ValueKey(_attempt),
+            image: provider,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            frameBuilder: (context, child, frame, wasSyncLoaded) {
+              if (wasSyncLoaded) return child;
+              return AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: child,
+              );
+            },
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return _Placeholder(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: progress.expectedTotalBytes == null
+                        ? null
+                        : progress.cumulativeBytesLoaded / progress.expectedTotalBytes!,
+                    color: PlantColors.inkMuted,
+                  ),
+                ),
+              );
+            },
+            errorBuilder: (_, __, ___) => _broken(),
           ),
         ),
       ),
     );
   }
 
-  ImageProvider? _makeProvider() {
-    if (_isDataUrl) {
-      final comma = path.indexOf(',');
-      if (comma == -1) return null;
-      final bytes = base64Decode(path.substring(comma + 1));
-      return MemoryImage(bytes);
-    }
-    if (_isNetwork) return NetworkImage(path);
-    final file = File(path);
-    if (file.existsSync()) return FileImage(file);
-    return null;
-  }
+  Widget _placeholderShell(Widget child) => _Placeholder(child: child);
+
+  Widget _missing() =>
+      _placeholderShell(Text('Фото недоступно', style: PlantText.body(size: 13, color: PlantColors.inkMuted)));
+
+  Widget _broken() => _placeholderShell(
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.broken_image_outlined, size: 22, color: PlantColors.inkMuted),
+        const SizedBox(height: 6),
+        Text('Не загрузилось', style: PlantText.body(size: 13, color: PlantColors.inkMuted)),
+        const SizedBox(height: 2),
+        GestureDetector(
+          onTap: _retry,
+          child: Text(
+            'Повторить',
+            style: PlantText.body(size: 13, color: PlantColors.brand).copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final provider = _makeProvider();
-    if (provider == null) {
-      return Text('📷 Фото', style: PlantText.body(size: 14));
-    }
-    return GestureDetector(
-      onTap: () => _openImage(context),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image(
-          image: provider,
-          width: double.infinity,
-          fit: BoxFit.cover,
-        ),
-      ),
+    return Container(
+      width: 220,
+      height: 165,
+      alignment: Alignment.center,
+      color: PlantColors.surfaceMuted,
+      child: child,
     );
   }
 }
@@ -235,24 +281,22 @@ class VideoCircleBubble extends StatelessWidget {
   final String path;
 
   Future<void> _openVideo() async {
-    if (path.startsWith('data:')) {
-      final comma = path.indexOf(',');
+    final resolved = resolveMediaUrl(path) ?? path;
+    if (resolved.startsWith('data:')) {
+      final comma = resolved.indexOf(',');
       if (comma == -1) return;
-      final bytes = base64Decode(path.substring(comma + 1));
-      final tempDir = Directory.systemTemp;
-      final tempFile = File(
-        '${tempDir.path}/video_${DateTime.now().millisecondsSinceEpoch}.mp4',
-      );
+      final bytes = base64Decode(resolved.substring(comma + 1));
+      final tempFile = File('${Directory.systemTemp.path}/video_${DateTime.now().millisecondsSinceEpoch}.mp4');
       await tempFile.writeAsBytes(bytes);
       final uri = Uri.file(tempFile.path);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
-    } else {
-      final uri = Uri.parse(path);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      return;
+    }
+    final uri = Uri.parse(resolved);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
@@ -263,27 +307,14 @@ class VideoCircleBubble extends StatelessWidget {
       child: Container(
         width: 136,
         height: 136,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: PlantColors.brandGradient,
-        ),
+        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: PlantColors.brandGradient),
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Icon(
-              Icons.play_arrow_rounded,
-              size: 46,
-              color: Colors.white.withValues(alpha: 0.95),
-            ),
+            Icon(Icons.play_arrow_rounded, size: 46, color: Colors.white.withValues(alpha: 0.95)),
             Positioned(
               bottom: 16,
-              child: Text(
-                'видеокружок',
-                style: PlantText.micro(
-                  size: 10,
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
-              ),
+              child: Text('видеокружок', style: PlantText.micro(size: 10, color: Colors.white.withValues(alpha: 0.85))),
             ),
           ],
         ),
@@ -293,18 +324,28 @@ class VideoCircleBubble extends StatelessWidget {
 }
 
 class _FileContent extends StatelessWidget {
-  const _FileContent({
-    required this.fileName,
-    required this.fileUrl,
-    required this.isMine,
-  });
+  const _FileContent({required this.fileName, required this.fileUrl, required this.isMine});
 
   final String fileName;
   final String fileUrl;
   final bool isMine;
 
   Future<void> _openFile() async {
-    final uri = Uri.parse(fileUrl);
+    final resolved = resolveMediaUrl(fileUrl);
+    if (resolved == null) return;
+    if (resolved.startsWith('data:')) {
+      final comma = resolved.indexOf(',');
+      if (comma == -1) return;
+      final bytes = base64Decode(resolved.substring(comma + 1));
+      final tempFile = File('${Directory.systemTemp.path}/${fileName.replaceAll(RegExp(r'[^\w.\-]'), '_')}');
+      await tempFile.writeAsBytes(bytes);
+      final uri = Uri.file(tempFile.path);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+    final uri = Uri.parse(resolved);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }

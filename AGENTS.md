@@ -12,6 +12,15 @@
   `POST https://api.render.com/v1/services/srv-dcgin8uc6qcc73f2d5sg/deploys -d '{"clearCache":"do_not_clear"}'`
   либо кнопкой Manual Deploy в дашборде.
 
+## Медиа
+- В JSON сообщения/поста/аватара уходит не файл, а адрес: `/api/media/:kind/:id`
+  (старые записи хранят base64 в поле, эндпоинт его декодирует и кэширует на год).
+- Загрузка: Supabase Storage при заданных `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY`,
+  иначе файл остаётся в БД. Диск Render пересоздаётся при деплое, поэтому
+  `uploads/` для новых файлов не используется — только для старых путей.
+- Клиент приводит любой вариант (`data:`, `http`, `/uploads/...`) к абсолютному
+  адресу в `lib/services/media_url.dart`.
+
 ## Сборка Flutter
 ```bash
 # Web

@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../theme/plant_colors.dart';
 
-/// Фон приложения.
-///
-/// Ровный светлый слой и почти невидимый «обойный» узор: он даёт фактуру,
-/// но не спорит с содержимым.
+/// Фон приложения: ровный светлый слой без узора и градиента.
 class PlantBackground extends StatelessWidget {
   const PlantBackground({
     super.key,
     required this.child,
-    this.pattern = true,
+    this.pattern = false,
     this.blobs = false,
     this.gradient = PlantColors.aurora,
   });
@@ -29,9 +26,7 @@ class PlantBackground extends StatelessWidget {
         children: [
           if (pattern)
             const Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _PlantPatternPainter()),
-              ),
+              child: IgnorePointer(child: CustomPaint(painter: _PlantPatternPainter())),
             ),
           child,
         ],
@@ -62,16 +57,8 @@ class _PlantPatternPainter extends CustomPainter {
   }
 
   void _drawLeaf(Canvas canvas, Offset center, double half, Paint paint) {
-    canvas.drawLine(
-      center - Offset(half, half),
-      center + Offset(half, half),
-      paint,
-    );
-    canvas.drawLine(
-      center - Offset(-half, half),
-      center + Offset(half, -half),
-      paint,
-    );
+    canvas.drawLine(center - Offset(half, half), center + Offset(half, half), paint);
+    canvas.drawLine(center - Offset(-half, half), center + Offset(half, -half), paint);
   }
 
   @override

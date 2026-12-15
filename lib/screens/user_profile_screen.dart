@@ -7,8 +7,6 @@ import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/plant_avatar.dart';
 import '../widgets/plant_background.dart';
-import '../widgets/plant_button.dart';
-import '../widgets/plant_glass.dart';
 
 /// Профиль собеседника: информация о пользователе и блокировка.
 class UserProfileScreen extends StatefulWidget {
@@ -90,15 +88,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Заблокировать пользователя?'),
-        content: Text(
-          '${_user.nickname} не сможет отправлять вам сообщения.',
-          style: GoogleFonts.nunito(),
-        ),
+        content: Text('${_user.nickname} не сможет отправлять вам сообщения.', style: GoogleFonts.nunito()),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: PlantColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -121,92 +113,59 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: const Border(
-          bottom: BorderSide(color: PlantColors.divider, width: 1),
-        ),
+        shape: const Border(bottom: BorderSide(color: PlantColors.divider, width: 1)),
         title: Text('Профиль', style: PlantText.header(size: 17)),
       ),
       body: PlantBackground(
         child: SafeArea(
           child: _loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: PlantColors.accent),
-                )
+              ? const Center(child: CircularProgressIndicator(color: PlantColors.accent))
               : SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  padding: const EdgeInsets.only(bottom: 32),
                   child: Column(
                     children: [
-                      PlantGlass(
-                        width: double.infinity,
-                        radius: 12,
-                        padding: const EdgeInsets.all(22),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 24, 16, 22),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             PlantAvatar.forUser(_user, radius: 46),
                             const SizedBox(height: 16),
-                            Text(
-                              _user.nickname,
-                              style: PlantText.title(size: 22),
-                            ),
+                            Text(_user.nickname, style: PlantText.title(size: 22)),
                             const SizedBox(height: 3),
-                            Text(
-                              '@${_user.tag}',
-                              style: PlantText.caption(size: 14),
-                            ),
+                            Text('@${_user.tag}', style: PlantText.caption(size: 14)),
                             const SizedBox(height: 8),
                             Text(
                               _user.online ? 'в сети' : 'не в сети',
                               style: PlantText.body(
                                 size: 14,
-                                color: _user.online
-                                    ? PlantColors.accentDeep
-                                    : PlantColors.muted,
+                                color: _user.online ? PlantColors.accentDeep : PlantColors.muted,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      PlantGlass(
-                        width: double.infinity,
-                        radius: 12,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          children: [
-                            _InfoRow(
-                              icon: Icons.alternate_email_rounded,
-                              label: 'Тег',
-                              value: '@${_user.tag}',
-                            ),
-                            const _Hairline(),
-                            _InfoRow(
-                              icon: Icons.phone_rounded,
-                              label: 'Телефон',
-                              value: _user.displayPhone,
-                            ),
-                            const _Hairline(),
-                            _InfoRow(
-                              icon: Icons.monetization_on_rounded,
-                              iconColor: PlantColors.gold,
-                              label: 'PlantCoin',
-                              value: '${_user.coins}',
-                            ),
-                          ],
-                        ),
+                      const Divider(height: 1, color: PlantColors.divider),
+                      _InfoRow(icon: Icons.alternate_email_rounded, label: 'Тег', value: '@${_user.tag}'),
+                      const _Hairline(),
+                      _InfoRow(icon: Icons.phone_rounded, label: 'Телефон', value: _user.displayPhone),
+                      const _Hairline(),
+                      _InfoRow(
+                        icon: Icons.monetization_on_rounded,
+                        iconColor: PlantColors.brand,
+                        label: 'PlantCoin',
+                        value: '${_user.coins}',
                       ),
-                      const SizedBox(height: 14),
-                      PlantButton(
-                        label: _blocked ? 'РАЗБЛОКИРОВАТЬ' : 'ЗАБЛОКИРОВАТЬ',
-                        icon: _blocked
-                            ? Icons.lock_open_rounded
-                            : Icons.block_rounded,
-                        variant: _blocked
-                            ? PlantButtonVariant.glass
-                            : PlantButtonVariant.primary,
-                        loading: _busy,
-                        onPressed: _toggleBlock,
+                      const Divider(height: 1, color: PlantColors.divider),
+                      _InfoRow(
+                        icon: _blocked ? Icons.lock_open_rounded : Icons.block_rounded,
+                        iconColor: _blocked ? PlantColors.brand : PlantColors.danger,
+                        label: _blocked ? 'Разблокировать' : 'Заблокировать',
+                        labelColor: _blocked ? PlantColors.brand : PlantColors.danger,
+                        value: _busy ? '…' : '',
+                        onTap: _busy ? null : _toggleBlock,
                       ),
+                      const Divider(height: 1, color: PlantColors.divider),
                     ],
                   ),
                 ),
@@ -222,35 +181,39 @@ class _InfoRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.iconColor = PlantColors.accentDeep,
+    this.labelColor = PlantColors.darkGreen,
+    this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final Color iconColor;
+  final Color labelColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: iconColor.withValues(alpha: 0.14),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: iconColor.withValues(alpha: 0.14)),
+              child: Icon(icon, size: 18, color: iconColor),
             ),
-            child: Icon(icon, size: 18, color: iconColor),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(label, style: PlantText.caption(size: 14)),
-          ),
-          Text(value, style: PlantText.title(size: 15.5)),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(label, style: PlantText.title(size: 15.5, color: labelColor)),
+            ),
+            Text(value, style: PlantText.title(size: 15.5)),
+          ],
+        ),
       ),
     );
   }
@@ -260,10 +223,5 @@ class _Hairline extends StatelessWidget {
   const _Hairline();
 
   @override
-  Widget build(BuildContext context) => const Divider(
-        height: 1,
-        indent: 58,
-        endIndent: 16,
-        color: PlantColors.divider,
-      );
+  Widget build(BuildContext context) => const Divider(height: 1, indent: 58, endIndent: 16, color: PlantColors.divider);
 }

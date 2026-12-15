@@ -32,20 +32,13 @@ class ApiClient {
   String? get lastError => null;
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (_token != null) 'Authorization': 'Bearer $_token',
-      };
+    'Content-Type': 'application/json',
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
 
-  Future<Map<String, dynamic>> postJson(
-    String path,
-    Map<String, dynamic> body,
-  ) async {
+  Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
-    final response = await _client.post(
-      Uri.parse('$resolvedBaseUrl$path'),
-      headers: _headers,
-      body: jsonEncode(body),
-    );
+    final response = await _client.post(Uri.parse('$resolvedBaseUrl$path'), headers: _headers, body: jsonEncode(body));
     return _parseObject(response);
   }
 
@@ -63,23 +56,13 @@ class ApiClient {
     return _parseList(response);
   }
 
-  Future<Map<String, dynamic>> putJson(
-    String path,
-    Map<String, dynamic> body,
-  ) async {
+  Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
-    final response = await _client.put(
-      Uri.parse('$resolvedBaseUrl$path'),
-      headers: _headers,
-      body: jsonEncode(body),
-    );
+    final response = await _client.put(Uri.parse('$resolvedBaseUrl$path'), headers: _headers, body: jsonEncode(body));
     return _parseObject(response);
   }
 
-  Future<Map<String, dynamic>> delete(
-    String path, {
-    Map<String, dynamic>? body,
-  }) async {
+  Future<Map<String, dynamic>> delete(String path, {Map<String, dynamic>? body}) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
     final request = http.Request('DELETE', Uri.parse('$resolvedBaseUrl$path'));
     if (_token != null) {
@@ -132,14 +115,10 @@ class ApiClient {
         mediaType = MediaType('application', 'octet-stream');
       }
 
-      request.files.add(await http.MultipartFile.fromPath(
-        fileField,
-        file.path,
-        contentType: mediaType,
-      ));
+      request.files.add(await http.MultipartFile.fromPath(fileField, file.path, contentType: mediaType));
     }
 
-    final streamed = await request.send();
+    final streamed = await _client.send(request);
     final response = await http.Response.fromStream(streamed);
     return _parseObject(response);
   }
@@ -150,11 +129,7 @@ class ApiClient {
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
-      throw ApiException(
-        _errorMessage(error, response.statusCode),
-        statusCode: response.statusCode,
-        code: error,
-      );
+      throw ApiException(_errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
     }
 
     if (decoded is! Map<String, dynamic>) {
@@ -169,11 +144,7 @@ class ApiClient {
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
-      throw ApiException(
-        _errorMessage(error, response.statusCode),
-        statusCode: response.statusCode,
-        code: error,
-      );
+      throw ApiException(_errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
     }
 
     if (decoded is! List) {
@@ -200,9 +171,7 @@ class ApiClient {
       'not_found' => 'Не найдено',
       'group_requires_three_users' => 'Для группового чата нужно минимум 3 участника',
       'empty_content' => 'Пустое сообщение',
-      _ => status == 401
-          ? 'Ошибка авторизации'
-          : 'Ошибка сервера ($status)',
+      _ => status == 401 ? 'Ошибка авторизации' : 'Ошибка сервера ($status)',
     };
   }
 

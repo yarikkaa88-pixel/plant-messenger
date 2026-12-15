@@ -23,11 +23,7 @@ import '../widgets/plant_glass.dart';
 /// а также выйти (или удалить). Для канала передавайте [channelId],
 /// для группы — [chatId].
 class ChannelProfileScreen extends StatefulWidget {
-  const ChannelProfileScreen({
-    super.key,
-    this.channelId,
-    this.chatId,
-  }) : assert(channelId != null || chatId != null);
+  const ChannelProfileScreen({super.key, this.channelId, this.chatId}) : assert(channelId != null || chatId != null);
 
   final String? channelId;
   final String? chatId;
@@ -61,11 +57,9 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
   PlantDataService get _data => PlantDataService.instance;
 
-  PlantChannel? get _channel =>
-      widget.channelId == null ? null : _data.getChannelById(widget.channelId!);
+  PlantChannel? get _channel => widget.channelId == null ? null : _data.getChannelById(widget.channelId!);
 
-  PlantChat? get _chat =>
-      widget.chatId == null ? null : _data.getChatById(widget.chatId!);
+  PlantChat? get _chat => widget.chatId == null ? null : _data.getChatById(widget.chatId!);
 
   Future<void> _load() async {
     try {
@@ -100,15 +94,11 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
   bool get _canModerate => _isOwner || _isAdmin;
 
-  List<String> get _adminIds =>
-      widget.isGroup ? (_chat?.adminIds ?? []) : (_channel?.adminIds ?? []);
+  List<String> get _adminIds => widget.isGroup ? (_chat?.adminIds ?? []) : (_channel?.adminIds ?? []);
 
-  List<String> get _memberIds => widget.isGroup
-      ? (_chat?.participantIds ?? [])
-      : (_channel?.subscriberIds ?? []);
+  List<String> get _memberIds => widget.isGroup ? (_chat?.participantIds ?? []) : (_channel?.subscriberIds ?? []);
 
-  String get _ownerId =>
-      widget.isGroup ? (_chat?.ownerId ?? '') : (_channel?.ownerId ?? '');
+  String get _ownerId => widget.isGroup ? (_chat?.ownerId ?? '') : (_channel?.ownerId ?? '');
 
   void _showError(Object e) {
     if (!mounted) return;
@@ -137,11 +127,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
       if (widget.isGroup) {
         await _data.updateGroupChat(widget.chatId!, name: name);
       } else {
-        await _data.updateChannel(
-          widget.channelId!,
-          name: name,
-          description: description,
-        );
+        await _data.updateChannel(widget.channelId!, name: name, description: description);
       }
       _showInfo('Сохранено');
     } catch (e) {
@@ -163,14 +149,8 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
           decoration: const InputDecoration(labelText: 'Название'),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Сохранить'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Сохранить')),
         ],
       ),
     );
@@ -189,19 +169,11 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
           controller: controller,
           autofocus: true,
           maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'О чём ваш канал?',
-          ),
+          decoration: const InputDecoration(hintText: 'О чём ваш канал?'),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Сохранить'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Сохранить')),
         ],
       ),
     );
@@ -234,10 +206,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
   /// Диалог поиска и выбора пользователя. [excludeIds] исключает уже
   /// добавленных, [title] — заголовок диалога.
-  Future<PlantUser?> _pickUser({
-    required String title,
-    Set<String> excludeIds = const {},
-  }) async {
+  Future<PlantUser?> _pickUser({required String title, Set<String> excludeIds = const {}}) async {
     final controller = TextEditingController();
     List<PlantUser> users = [];
     final result = await showDialog<PlantUser>(
@@ -253,8 +222,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
                 TextField(
                   controller: controller,
                   autofocus: true,
-                  decoration:
-                      const InputDecoration(hintText: 'Имя или @тег'),
+                  decoration: const InputDecoration(hintText: 'Имя или @тег'),
                   onChanged: (value) async {
                     if (value.trim().isEmpty) {
                       setDialogState(() => users = []);
@@ -263,9 +231,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
                     try {
                       final found = await _data.searchUsers(value);
                       if (ctx.mounted) {
-                        setDialogState(() => users = found
-                            .where((u) => !excludeIds.contains(u.id))
-                            .toList());
+                        setDialogState(() => users = found.where((u) => !excludeIds.contains(u.id)).toList());
                       }
                     } catch (_) {}
                   },
@@ -289,12 +255,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Отмена'),
-            ),
-          ],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена'))],
         ),
       ),
     );
@@ -304,10 +265,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
   Future<void> _addAdmin() async {
     final exclude = {_ownerId, ..._adminIds, _data.currentUserId ?? ''};
-    final user = await _pickUser(
-      title: 'Добавить администратора',
-      excludeIds: exclude,
-    );
+    final user = await _pickUser(title: 'Добавить администратора', excludeIds: exclude);
     if (user == null) return;
     try {
       if (widget.isGroup) {
@@ -362,10 +320,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
           style: GoogleFonts.nunito(),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: PlantColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -407,13 +362,9 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Удалить канал?'),
-        content: const Text(
-            'Канал, его посты и подписчики будут удалены безвозвратно.'),
+        content: const Text('Канал, его посты и подписчики будут удалены безвозвратно.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -454,39 +405,20 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: const Border(
-          bottom: BorderSide(color: PlantColors.divider, width: 1),
-        ),
-        title: Text(
-          widget.isGroup ? 'Профиль группы' : 'Профиль канала',
-          style: PlantText.header(size: 17),
-        ),
+        shape: const Border(bottom: BorderSide(color: PlantColors.divider, width: 1)),
+        title: Text(widget.isGroup ? 'Профиль группы' : 'Профиль канала', style: PlantText.header(size: 17)),
       ),
       body: PlantBackground(
         child: !hasData
-            ? const Center(
-                child: CircularProgressIndicator(color: PlantColors.accent),
-              )
+            ? const Center(child: CircularProgressIndicator(color: PlantColors.accent))
             : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  kToolbarHeight + MediaQuery.paddingOf(context).top + 16,
-                  16,
-                  24,
-                ),
+                padding: EdgeInsets.fromLTRB(16, kToolbarHeight + MediaQuery.paddingOf(context).top + 16, 16, 24),
                 children: [
                   _headerCard(),
                   const SizedBox(height: 14),
-                  if (_isOwner || (!widget.isGroup && _isAdmin))
-                    _settingsCard(),
-                  if (_isOwner) ...[
-                    const SizedBox(height: 14),
-                    _adminsCard(),
-                  ],
-                  if (_canModerate) ...[
-                    const SizedBox(height: 14),
-                    _membersCard(),
-                  ],
+                  if (_isOwner || (!widget.isGroup && _isAdmin)) _settingsCard(),
+                  if (_isOwner) ...[const SizedBox(height: 14), _adminsCard()],
+                  if (_canModerate) ...[const SizedBox(height: 14), _membersCard()],
                   const SizedBox(height: 14),
                   _actionsCard(uid),
                 ],
@@ -504,15 +436,12 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           GestureDetector(
-            onTap: (_isOwner || (!widget.isGroup && _isAdmin))
-                ? _changeAvatar
-                : null,
+            onTap: (_isOwner || (!widget.isGroup && _isAdmin)) ? _changeAvatar : null,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 widget.isGroup
-                    ? PlantAvatar.forGroup(
-                        _chat?.name, _chat?.avatarProvider(), radius: 46)
+                    ? PlantAvatar.forGroup(_chat?.name, _chat?.avatarProvider(), radius: 46)
                     : PlantAvatar.forChannel(_channel, radius: 46),
                 if (_isOwner || (!widget.isGroup && _isAdmin))
                   Positioned(
@@ -520,12 +449,8 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
                     right: 2,
                     child: Container(
                       padding: const EdgeInsets.all(5),
-                      decoration: const BoxDecoration(
-                        color: PlantColors.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.camera_alt_rounded,
-                          size: 16, color: Colors.white),
+                      decoration: const BoxDecoration(color: PlantColors.accent, shape: BoxShape.circle),
+                      child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
                     ),
                   ),
               ],
@@ -535,17 +460,11 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
           Text(_title, style: PlantText.title(size: 22), textAlign: TextAlign.center),
           if (!widget.isGroup && _description.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              _description,
-              style: PlantText.body(size: 15),
-              textAlign: TextAlign.center,
-            ),
+            Text(_description, style: PlantText.body(size: 15), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 10),
           Text(
-            widget.isGroup
-                ? '${_memberIds.length} участников'
-                : '${_memberIds.length} подписчиков',
+            widget.isGroup ? '${_memberIds.length} участников' : '${_memberIds.length} подписчиков',
             style: PlantText.caption(size: 14),
           ),
         ],
@@ -567,18 +486,10 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
           ),
           if (!widget.isGroup) ...[
             const _Hairline(),
-            _ActionRow(
-              icon: Icons.notes_rounded,
-              label: 'Изменить описание',
-              onTap: _editDescription,
-            ),
+            _ActionRow(icon: Icons.notes_rounded, label: 'Изменить описание', onTap: _editDescription),
           ],
           const _Hairline(),
-          _ActionRow(
-            icon: Icons.image_outlined,
-            label: 'Изменить аватар',
-            onTap: _changeAvatar,
-          ),
+          _ActionRow(icon: Icons.image_outlined, label: 'Изменить аватар', onTap: _changeAvatar),
         ],
       ),
     );
@@ -598,20 +509,12 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Text('АДМИНИСТРАТОРЫ',
-                    style: PlantText.micro(size: 11, color: PlantColors.forest)),
+                child: Text('АДМИНИСТРАТОРЫ', style: PlantText.micro(size: 11, color: PlantColors.forest)),
               ),
-              _ActionRow(
-                icon: Icons.person_add_alt_1_rounded,
-                label: 'Добавить администратора',
-                onTap: _addAdmin,
-              ),
+              _ActionRow(icon: Icons.person_add_alt_1_rounded, label: 'Добавить администратора', onTap: _addAdmin),
               for (final admin in admins) ...[
                 const _Hairline(),
-                _UserRow(
-                  user: admin,
-                  onRemove: () => _removeAdmin(admin),
-                ),
+                _UserRow(user: admin, onRemove: () => _removeAdmin(admin)),
               ],
             ],
           ),
@@ -641,21 +544,15 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
               ),
               _ActionRow(
                 icon: Icons.group_add_rounded,
-                label: widget.isGroup
-                    ? 'Добавить участника'
-                    : 'Добавить подписчика',
+                label: widget.isGroup ? 'Добавить участника' : 'Добавить подписчика',
                 onTap: _addMember,
               ),
               for (final member in members) ...[
                 const _Hairline(),
                 _UserRow(
                   user: member,
-                  badge: member.id == _ownerId
-                      ? 'владелец'
-                      : (_adminIds.contains(member.id) ? 'админ' : null),
-                  onRemove: (member.id == _ownerId)
-                      ? null
-                      : () => _removeMember(member),
+                  badge: member.id == _ownerId ? 'владелец' : (_adminIds.contains(member.id) ? 'админ' : null),
+                  onRemove: (member.id == _ownerId) ? null : () => _removeMember(member),
                 ),
               ],
             ],
@@ -681,25 +578,13 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
               onPressed: _leave,
             ),
           if (!widget.isGroup && _isOwner)
-            PlantButton(
-              label: 'УДАЛИТЬ КАНАЛ',
-              icon: Icons.delete_outline_rounded,
-              onPressed: _delete,
-            ),
+            PlantButton(label: 'УДАЛИТЬ КАНАЛ', icon: Icons.delete_outline_rounded, onPressed: _delete),
           if (_isOwner && widget.isGroup)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Вы владелец группы',
-                style: PlantText.caption(size: 13.5),
-              ),
+              child: Text('Вы владелец группы', style: PlantText.caption(size: 13.5)),
             ),
-          if (!isMember && !_isOwner)
-            PlantButton(
-              label: 'ВСТУПИТЬ',
-              icon: Icons.add_rounded,
-              onPressed: _addSelf,
-            ),
+          if (!isMember && !_isOwner) PlantButton(label: 'ВСТУПИТЬ', icon: Icons.add_rounded, onPressed: _addSelf),
         ],
       ),
     );
@@ -722,11 +607,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 }
 
 class _UserRow extends StatelessWidget {
-  const _UserRow({
-    required this.user,
-    this.badge,
-    this.onRemove,
-  });
+  const _UserRow({required this.user, this.badge, this.onRemove});
 
   final PlantUser user;
   final String? badge;
@@ -756,15 +637,11 @@ class _UserRow extends StatelessWidget {
                 color: PlantColors.accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(
-                badge!,
-                style: PlantText.micro(size: 11, color: PlantColors.accentDeep),
-              ),
+              child: Text(badge!, style: PlantText.micro(size: 11, color: PlantColors.accentDeep)),
             ),
           if (onRemove != null)
             IconButton(
-              icon: const Icon(Icons.person_remove_outlined,
-                  size: 20, color: PlantColors.danger),
+              icon: const Icon(Icons.person_remove_outlined, size: 20, color: PlantColors.danger),
               tooltip: 'Удалить',
               onPressed: onRemove,
             ),
@@ -775,11 +652,7 @@ class _UserRow extends StatelessWidget {
 }
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+  const _ActionRow({required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;
@@ -807,8 +680,7 @@ class _ActionRow extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(child: Text(label, style: PlantText.title(size: 15.5))),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 20, color: PlantColors.muted),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: PlantColors.muted),
             ],
           ),
         ),
@@ -821,10 +693,5 @@ class _Hairline extends StatelessWidget {
   const _Hairline();
 
   @override
-  Widget build(BuildContext context) => const Divider(
-        height: 1,
-        indent: 58,
-        endIndent: 16,
-        color: PlantColors.divider,
-      );
+  Widget build(BuildContext context) => const Divider(height: 1, indent: 58, endIndent: 16, color: PlantColors.divider);
 }

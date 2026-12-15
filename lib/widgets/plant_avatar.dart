@@ -46,28 +46,20 @@ class PlantAvatar extends StatelessWidget {
   }
 
   /// Аватар группового чата.
-  static PlantAvatar forGroup(
-    String? name,
-    ImageProvider? image, {
-    double radius = 26,
-  }) {
-    return PlantAvatar(
-      image: image,
-      label: name,
-      icon: Icons.groups_rounded,
-      radius: radius,
-    );
+  static PlantAvatar forGroup(String? name, ImageProvider? image, {double radius = 26}) {
+    return PlantAvatar(image: image, label: name, icon: Icons.groups_rounded, radius: radius);
   }
 
-  static const _palettes = <List<Color>>[
-    [Color(0xFF1FA96A), Color(0xFF0A7A48)],
-    [Color(0xFF33B183), Color(0xFF127E5B)],
-    [Color(0xFF2C9E8C), Color(0xFF116B60)],
-    [Color(0xFF56AE6A), Color(0xFF237A3F)],
-    [Color(0xFF23976E), Color(0xFF0D6647)],
+  static const _palettes = <Color>[
+    Color(0xFF2E7D5B),
+    Color(0xFF3E8E63),
+    Color(0xFF4E9B7A),
+    Color(0xFF39786E),
+    Color(0xFF5A8F62),
+    Color(0xFF2F6E63),
   ];
 
-  List<Color> get _palette {
+  Color get _palette {
     final text = label ?? '';
     var hash = 0;
     for (final unit in text.codeUnits) {
@@ -92,40 +84,28 @@ class PlantAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = radius * 2;
-    final colors = _palette;
+    final color = _palette;
 
     final fallback = icon != null && _initial == null
         ? Icon(icon, size: radius * 0.95, color: Colors.white)
-        : Text(
-            _initial ?? '🌿',
-            style: PlantText.button(size: radius * 0.85),
-          );
+        : Text(_initial ?? '🌿', style: PlantText.button(size: radius * 0.85));
 
     final core = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: image == null
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: colors,
-              )
-            : null,
-        color: image == null ? null : PlantColors.surfaceMuted,
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       clipBehavior: Clip.antiAlias,
-      child: image == null
-          ? fallback
-          : Image(
-              image: image!,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => fallback,
-            ),
+      // Инициал остаётся под картинкой: пока фото грузится или не открылось,
+      // вместо пустого круга виден символ.
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(child: fallback),
+          if (image != null)
+            Image(image: image!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        ],
+      ),
     );
 
     if (!online) return core;
@@ -141,12 +121,12 @@ class PlantAvatar extends StatelessWidget {
             right: 0,
             bottom: 0,
             child: Container(
-              width: radius * 0.52,
-              height: radius * 0.52,
+              width: radius * 0.46,
+              height: radius * 0.46,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: PlantColors.brandBright,
-                border: Border.all(color: PlantColors.chatBg, width: 2),
+                border: Border.all(color: PlantColors.surface, width: 2),
               ),
             ),
           ),

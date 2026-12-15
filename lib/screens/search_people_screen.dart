@@ -68,12 +68,7 @@ class _SearchPeopleScreenState extends State<SearchPeopleScreen> {
     try {
       final chat = await PlantDataService.instance.getOrCreateChat(user.id);
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => ChatScreen(chatId: chat.id),
-        ),
-      );
+      Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -87,12 +82,7 @@ class _SearchPeopleScreenState extends State<SearchPeopleScreen> {
   }
 
   Future<void> _openProfile(PlantUser user) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => UserProfileScreen(user: user),
-      ),
-    );
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
   }
 
   @override
@@ -111,40 +101,25 @@ class _SearchPeopleScreenState extends State<SearchPeopleScreen> {
       body: PlantBackground(
         child: Column(
           children: [
-            SizedBox(
-              height: kToolbarHeight + MediaQuery.paddingOf(context).top,
-            ),
+            SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: PlantSearchField(
-                controller: _controller,
-                hint: 'Никнейм или номер телефона',
-                onChanged: _search,
-              ),
+              child: PlantSearchField(controller: _controller, hint: 'Никнейм или номер телефона', onChanged: _search),
             ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(_error!,
-                    style: PlantText.body(color: PlantColors.danger)),
+                child: Text(_error!, style: PlantText.body(color: PlantColors.danger)),
               ),
             if (_searching) const SizedBox(height: 2),
             if (_searching)
-              const LinearProgressIndicator(
-                color: PlantColors.accent,
-                backgroundColor: PlantColors.accentSoft,
-              ),
+              const LinearProgressIndicator(color: PlantColors.accent, backgroundColor: PlantColors.accentSoft),
             Expanded(
               child: _results.isEmpty
                   ? Center(
                       child: Text(
-                        _controller.text.isEmpty
-                            ? 'Введите ник или номер'
-                            : 'Никого не найдено',
-                        style: PlantText.body(
-                          color: PlantColors.muted,
-                          weight: FontWeight.w700,
-                        ),
+                        _controller.text.isEmpty ? 'Введите ник или номер' : 'Никого не найдено',
+                        style: PlantText.body(color: PlantColors.muted, weight: FontWeight.w700),
                       ),
                     )
                   : ListView.builder(
@@ -155,42 +130,35 @@ class _SearchPeopleScreenState extends State<SearchPeopleScreen> {
                         return Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 9),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                               child: Row(
-                              children: [
-                                PlantAvatar.forUser(user, radius: 24),
-                                const SizedBox(width: 13),
-                                Expanded(
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => _openProfile(user),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(user.nickname,
-                                            style: PlantText.title(size: 16)),
-                                        const SizedBox(height: 2),
-                                        Text('@${user.tag}',
-                                            style:
-                                                PlantText.caption(size: 14)),
-                                      ],
+                                children: [
+                                  PlantAvatar.forUser(user, radius: 24),
+                                  const SizedBox(width: 13),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _openProfile(user),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(user.nickname, style: PlantText.title(size: 16)),
+                                          const SizedBox(height: 2),
+                                          Text('@${user.tag}', style: PlantText.caption(size: 14)),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                PlantPillButton(
-                                  label: 'Чат',
-                                  icon: Icons.chat_bubble_rounded,
-                                  onPressed: () => _startChat(user),
-                                ),
-                              ],
+                                  const SizedBox(width: 8),
+                                  PlantPillButton(
+                                    label: 'Чат',
+                                    icon: Icons.chat_bubble_rounded,
+                                    onPressed: () => _startChat(user),
+                                  ),
+                                ],
                               ),
                             ),
-                            const Divider(
-                                height: 1,
-                                indent: 66,
-                                color: PlantColors.divider),
+                            const Divider(height: 1, indent: 66, color: PlantColors.divider),
                           ],
                         );
                       },

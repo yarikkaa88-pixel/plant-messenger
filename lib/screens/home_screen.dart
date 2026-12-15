@@ -29,7 +29,6 @@ import 'welcome_screen.dart';
 import 'search_people_screen.dart';
 import 'search_channels_screen.dart';
 
-
 /// Главный экран PLANT в стиле Telegram: шапка, поиск, списки, навигация.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.initialTab = 2});
@@ -55,8 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
     PlantDataService.instance.addListener(_onDataChanged);
     PlantDataService.instance.refreshAll();
     _searchController.addListener(_onSearchChanged);
-    _notificationSub =
-        NotificationService.instance.onOpenChat.listen(_openFromNotification);
+    _notificationSub = NotificationService.instance.onOpenChat.listen(_openFromNotification);
   }
 
   @override
@@ -74,23 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (data.getChatById(targetId) != null) {
       setState(() => _tab = 2);
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => ChatScreen(chatId: targetId),
-        ),
-      );
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: targetId)));
       return;
     }
 
     if (data.getChannelById(targetId) != null) {
       setState(() => _tab = 2);
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => ChannelScreen(channelId: targetId),
-        ),
-      );
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: targetId)));
       return;
     }
 
@@ -118,8 +106,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return const CreateChannelScreen();
   }
 
-
-
   @override
   Widget build(BuildContext context) {
     final data = PlantDataService.instance;
@@ -131,8 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final otherId = chat.otherUserId(data.currentUserId!);
       final user = otherId == null ? null : data.getUserById(otherId);
       if (user == null) return false;
-      return user.tag.toLowerCase().contains(q) ||
-          user.phone.contains(q);
+      return user.tag.toLowerCase().contains(q) || user.phone.contains(q);
     }).toList();
 
     final channels = data.myChannels;
@@ -157,22 +142,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 12, 8, 6),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: PlantText.display(size: 27),
-                      ),
-                    ),
+                    Expanded(child: Text(title, style: PlantText.display(size: 27))),
                     if (_tab == 0 || _tab == 2)
                       _HeaderAction(
                         icon: Icons.person_add_alt_1_rounded,
                         onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SearchPeopleScreen(),
-                            ),
-                          );
+                          Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchPeopleScreen()));
                         },
                       ),
                     if (_tab == 2 && _chatSubTab == 1) ...[
@@ -181,29 +156,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         onPressed: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SearchChannelsScreen(),
-                            ),
+                            MaterialPageRoute<void>(builder: (_) => const SearchChannelsScreen()),
                           );
                         },
                       ),
                       _HeaderAction(
                         icon: Icons.add_rounded,
                         onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => _showCreateChannel(),
-                            ),
-                          );
+                          Navigator.push(context, MaterialPageRoute<void>(builder: (_) => _showCreateChannel()));
                         },
                       ),
                     ],
                     if (_tab == 2 && _chatSubTab == 0)
-                      _HeaderAction(
-                        icon: Icons.group_add_rounded,
-                        onPressed: () => _showCreateGroupDialog(context),
-                      ),
+                      _HeaderAction(icon: Icons.group_add_rounded, onPressed: () => _showCreateGroupDialog(context)),
                   ],
                 ),
               ),
@@ -211,49 +176,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                   child: PlantSearchField(
-                  controller: _searchController,
-                  hint: _tab == 0
-                      ? 'Поиск по нику или номеру'
-                      : (_tab == 2 && _chatSubTab == 0
-                          ? 'Поиск по чатам и участникам'
-                          : 'Поиск по каналам'),
-                  onChanged: (v) => setState(() => _search = v.trim()),
+                    controller: _searchController,
+                    hint: _tab == 0
+                        ? 'Поиск по нику или номеру'
+                        : (_tab == 2 && _chatSubTab == 0 ? 'Поиск по чатам и участникам' : 'Поиск по каналам'),
+                    onChanged: (v) => setState(() => _search = v.trim()),
+                  ),
                 ),
-              ),
               if (_tab == 2)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: _SubTabSwitch(
-                    index: _chatSubTab,
-                    onChanged: (value) => setState(() => _chatSubTab = value),
-                  ),
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
+                  child: _SubTabSwitch(index: _chatSubTab, onChanged: (value) => setState(() => _chatSubTab = value)),
                 ),
               if (_tab == 2 && _chatSubTab == 0 && _search.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                   child: Row(
                     children: [
-                      const Icon(Icons.search_rounded,
-                          color: PlantColors.forest, size: 18),
+                      const Icon(Icons.search_rounded, color: PlantColors.forest, size: 18),
                       const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Поиск: "$_search"',
-                          style: PlantText.caption(size: 13.5),
-                        ),
-                      ),
+                      Expanded(child: Text('Поиск: "$_search"', style: PlantText.caption(size: 13.5))),
                       TextButton(
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _search = '');
                         },
-                        child: Text(
-                          'Сбросить',
-                          style: PlantText.caption(
-                            size: 13,
-                            color: PlantColors.accentDeep,
-                          ),
-                        ),
+                        child: Text('Сбросить', style: PlantText.caption(size: 13, color: PlantColors.accentDeep)),
                       ),
                     ],
                   ),
@@ -262,9 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: switch (_tab) {
                   0 => _ContactsList(contacts: contacts),
                   1 => _CallsList(chats: chats),
-                  2 => _chatSubTab == 0
-                      ? _ChatsList(chats: chats)
-                      : _ChannelsList(channels: channels),
+                  2 => _chatSubTab == 0 ? _ChatsList(chats: chats) : _ChannelsList(channels: channels),
                   _ => _ProfileTab(user: data.currentUser),
                 },
               ),
@@ -276,31 +222,14 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _tab,
         onChanged: (i) => setState(() => _tab = i),
         items: const [
-          PlantNavItem(
-            icon: Icons.contacts_outlined,
-            selectedIcon: Icons.contacts,
-            label: 'Контакты',
-          ),
-          PlantNavItem(
-            icon: Icons.call_outlined,
-            selectedIcon: Icons.call,
-            label: 'Звонки',
-          ),
-          PlantNavItem(
-            icon: Icons.chat_bubble_outline,
-            selectedIcon: Icons.chat_bubble,
-            label: 'Чаты',
-          ),
-          PlantNavItem(
-            icon: Icons.person_outline,
-            selectedIcon: Icons.person,
-            label: 'Профиль',
-          ),
+          PlantNavItem(icon: Icons.contacts_outlined, selectedIcon: Icons.contacts, label: 'Контакты'),
+          PlantNavItem(icon: Icons.call_outlined, selectedIcon: Icons.call, label: 'Звонки'),
+          PlantNavItem(icon: Icons.chat_bubble_outline, selectedIcon: Icons.chat_bubble, label: 'Чаты'),
+          PlantNavItem(icon: Icons.person_outline, selectedIcon: Icons.person, label: 'Профиль'),
         ],
       ),
     );
   }
-
 
   List<_ContactItem> _extractContacts(List<PlantChat> chats, PlantDataService data) {
     final ids = <String>{};
@@ -324,17 +253,85 @@ class _HomeScreenState extends State<HomeScreen> {
     var users = <PlantUser>[];
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
-        title: const Text('Новая группа'),
-        content: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Название группы')),
-          TextField(controller: query, decoration: const InputDecoration(labelText: 'Добавить участников'), onChanged: (v) async { final found = await PlantDataService.instance.searchUsers(v); if (ctx.mounted) setState(() => users = found); }),
-          SizedBox(height: 180, child: ListView(children: users.map((u) => CheckboxListTile(value: selected.contains(u.id), title: Text(u.nickname), onChanged: (v) { setState(() { if (v == true) { selected.add(u.id); } else { selected.remove(u.id); } }); })).toList())),
-        ])),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')), FilledButton(onPressed: () async { if (name.text.trim().isEmpty || selected.length < 2) return; try { final chat = await PlantDataService.instance.createGroupChat(name: name.text, userIds: selected.toList()); if (ctx.mounted) { Navigator.pop(ctx); Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id))); } } catch (e) { if (ctx.mounted) { Navigator.pop(ctx); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e', style: GoogleFonts.nunito()), backgroundColor: Colors.red)); } } }, child: const Text('Создать'))],
-      )),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Новая группа'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Название группы'),
+                ),
+                TextField(
+                  controller: query,
+                  decoration: const InputDecoration(labelText: 'Добавить участников'),
+                  onChanged: (v) async {
+                    final found = await PlantDataService.instance.searchUsers(v);
+                    if (ctx.mounted) setState(() => users = found);
+                  },
+                ),
+                SizedBox(
+                  height: 180,
+                  child: ListView(
+                    children: users
+                        .map(
+                          (u) => CheckboxListTile(
+                            value: selected.contains(u.id),
+                            title: Text(u.nickname),
+                            onChanged: (v) {
+                              setState(() {
+                                if (v == true) {
+                                  selected.add(u.id);
+                                } else {
+                                  selected.remove(u.id);
+                                }
+                              });
+                            },
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+            FilledButton(
+              onPressed: () async {
+                if (name.text.trim().isEmpty || selected.length < 2) return;
+                try {
+                  final chat = await PlantDataService.instance.createGroupChat(
+                    name: name.text,
+                    userIds: selected.toList(),
+                  );
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
+                  }
+                } catch (e) {
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Ошибка: $e', style: GoogleFonts.nunito()),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              child: const Text('Создать'),
+            ),
+          ],
+        ),
+      ),
     );
-    name.dispose(); query.dispose();
+    name.dispose();
+    query.dispose();
   }
 }
 
@@ -371,30 +368,20 @@ class _ContactsList extends StatelessWidget {
         return FadeSlideIn(
           index: index,
           child: _GlassListTile(
-          avatar: PlantAvatar.forUser(user, radius: 25),
-          title: user.nickname,
-          subtitle: '@${user.tag}',
-          trailing: PlantPillButton(
-            label: 'Чат',
-            icon: Icons.chat_bubble_rounded,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => ChatScreen(chatId: item.chatId),
-                ),
-              );
+            avatar: PlantAvatar.forUser(user, radius: 25),
+            title: user.nickname,
+            subtitle: '@${user.tag}',
+            trailing: PlantPillButton(
+              label: 'Чат',
+              icon: Icons.chat_bubble_rounded,
+              onPressed: () {
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: item.chatId)));
+              },
+            ),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
             },
           ),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => UserProfileScreen(user: user),
-              ),
-            );
-          },
-        ),
         );
       },
     );
@@ -418,8 +405,7 @@ class _CallsList extends StatelessWidget {
       );
     }
 
-    final items = chats.where((chat) => chat.isGroup ||
-        chat.otherUserId(data.currentUserId!) != null).toList();
+    final items = chats.where((chat) => chat.isGroup || chat.otherUserId(data.currentUserId!) != null).toList();
 
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 90),
@@ -434,17 +420,15 @@ class _CallsList extends StatelessWidget {
         return FadeSlideIn(
           index: index,
           child: _GlassListTile(
-          avatar: isGroup
-              ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 25)
-              : PlantAvatar.forUser(user, radius: 25),
-          title: isGroup
-              ? (chat.name ?? 'Групповой чат')
-              : (user?.nickname ?? 'Пользователь'),
-          subtitle: isGroup ? 'Групповой чат' : '@${user?.tag ?? ''}',
-          trailing: last == null
-              ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
-              : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
-        ),
+            avatar: isGroup
+                ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 25)
+                : PlantAvatar.forUser(user, radius: 25),
+            title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
+            subtitle: isGroup ? 'Групповой чат' : '@${user?.tag ?? ''}',
+            trailing: last == null
+                ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
+                : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
+          ),
         );
       },
     );
@@ -564,9 +548,9 @@ class _ProfileTabState extends State<_ProfileTab> {
     final user = data.currentUser;
     if (user == null || user.coins <= 0) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('У вас нет монет для отправки'), backgroundColor: Colors.orange),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('У вас нет монет для отправки'), backgroundColor: Colors.orange));
       }
       return;
     }
@@ -582,18 +566,12 @@ class _ProfileTabState extends State<_ProfileTab> {
           children: [
             TextField(
               controller: nicknameController,
-              decoration: const InputDecoration(
-                labelText: 'Ник получателя',
-                hintText: 'Введите ник пользователя',
-              ),
+              decoration: const InputDecoration(labelText: 'Ник получателя', hintText: 'Введите ник пользователя'),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: amountController,
-              decoration: const InputDecoration(
-                labelText: 'Количество',
-                hintText: 'Сколько монет отправить',
-              ),
+              decoration: const InputDecoration(labelText: 'Количество', hintText: 'Сколько монет отправить'),
               keyboardType: TextInputType.number,
             ),
           ],
@@ -609,22 +587,22 @@ class _ProfileTabState extends State<_ProfileTab> {
       final nickname = nicknameController.text.trim();
       final amountText = amountController.text.trim();
       if (nickname.isEmpty || amountText.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Заполните все поля'), backgroundColor: Colors.red),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Заполните все поля'), backgroundColor: Colors.red));
         return;
       }
       final amount = int.tryParse(amountText);
       if (amount == null || amount <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Введите корректное количество'), backgroundColor: Colors.red),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Введите корректное количество'), backgroundColor: Colors.red));
         return;
       }
       if (amount > (user.coins)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Недостаточно монет'), backgroundColor: Colors.red),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Недостаточно монет'), backgroundColor: Colors.red));
         return;
       }
 
@@ -634,9 +612,9 @@ class _ProfileTabState extends State<_ProfileTab> {
         final found = users.where((u) => u.tag.toLowerCase() == nickname.toLowerCase()).toList();
         if (found.isEmpty) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Пользователь не найден'), backgroundColor: Colors.red),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Пользователь не найден'), backgroundColor: Colors.red));
           }
           return;
         }
@@ -644,23 +622,24 @@ class _ProfileTabState extends State<_ProfileTab> {
         setState(() {});
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Отправлено $amount PlantCoin пользователю ${found.first.nickname}'), backgroundColor: const Color(0xFFFFD700)),
+            SnackBar(
+              content: Text('Отправлено $amount PlantCoin пользователю ${found.first.nickname}'),
+              backgroundColor: const Color(0xFFFFD700),
+            ),
           );
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red));
         }
       }
     }
   }
 
   Future<void> _toggleHidePhone() async {
-    await PlantDataService.instance.updateProfile(
-      hidePhone: !_hidePhone,
-    );
+    await PlantDataService.instance.updateProfile(hidePhone: !_hidePhone);
     setState(() => _hidePhone = !_hidePhone);
   }
 
@@ -672,13 +651,11 @@ class _ProfileTabState extends State<_ProfileTab> {
     final current = PlantDataService.instance.currentUser;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      padding: const EdgeInsets.only(bottom: 100),
       child: Column(
         children: [
-          PlantGlass(
-            width: double.infinity,
-            radius: 12,
-            padding: const EdgeInsets.all(22),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -693,50 +670,34 @@ class _ProfileTabState extends State<_ProfileTab> {
                         right: 2,
                         child: Container(
                           padding: const EdgeInsets.all(5),
-                          decoration: const BoxDecoration(
-                            color: PlantColors.accent,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.camera_alt_rounded,
-                              size: 16, color: Colors.white),
+                          decoration: const BoxDecoration(color: PlantColors.accent, shape: BoxShape.circle),
+                          child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  current?.nickname ?? 'Пользователь',
-                  style: PlantText.title(size: 22),
-                ),
+                Text(current?.nickname ?? 'Пользователь', style: PlantText.title(size: 22)),
                 const SizedBox(height: 3),
-                Text(
-                  '@${current?.tag ?? ''}',
-                  style: PlantText.caption(size: 14),
-                ),
+                Text('@${current?.tag ?? ''}', style: PlantText.caption(size: 14)),
                 const SizedBox(height: 8),
                 Text(
-                  _hidePhone
-                      ? current?.displayPhone ?? ''
-                      : (current?.phone ?? ''),
+                  _hidePhone ? current?.displayPhone ?? '' : (current?.phone ?? ''),
                   style: PlantText.body(size: 15.5),
                 ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: PlantColors.gold,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
+                  decoration: BoxDecoration(color: PlantColors.brandWash, borderRadius: BorderRadius.circular(20)),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.monetization_on_rounded,
-                          color: Colors.white, size: 20),
+                      const Icon(Icons.monetization_on_rounded, color: PlantColors.brand, size: 18),
                       const SizedBox(width: 7),
                       Text(
                         '${current?.coins ?? 0} PlantCoin',
-                        style: PlantText.button(size: 15),
+                        style: PlantText.button(size: 15, color: PlantColors.brand),
                       ),
                     ],
                   ),
@@ -744,57 +705,39 @@ class _ProfileTabState extends State<_ProfileTab> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          PlantGlass(
-            width: double.infinity,
-            radius: 12,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              children: [
-                _ProfileRow(
-                  icon: Icons.send_rounded,
-                  iconColor: const Color(0xFFD9A93C),
-                  label: 'Отправить PlantCoin',
-                  onTap: _showSendCoinsDialog,
-                ),
-                const Divider(
-                    height: 1,
-                    indent: 58,
-                    endIndent: 16,
-                    color: PlantColors.divider),
-                _ProfileSwitchRow(
-                  icon: Icons.visibility_off_rounded,
-                  label: 'Скрыть номер телефона',
-                  subtitle: _hidePhone ? 'Номер скрыт' : 'Номер виден всем',
-                  value: _hidePhone,
-                  onChanged: (_) => _toggleHidePhone(),
-                ),
-                const Divider(
-                    height: 1,
-                    indent: 58,
-                    endIndent: 16,
-                    color: PlantColors.divider),
-                _ProfileRow(
-                  icon: Icons.logout_rounded,
-                  iconColor: PlantColors.danger,
-                  label: 'Выйти',
-                  labelColor: PlantColors.danger,
-                  onTap: () async {
-                    await data.clearSession();
-                    if (context.mounted) {
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const WelcomeScreen(),
-                        ),
-                        (route) => false,
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
+          const Divider(height: 1, color: PlantColors.divider),
+          _ProfileRow(
+            icon: Icons.send_rounded,
+            iconColor: PlantColors.brand,
+            label: 'Отправить PlantCoin',
+            onTap: _showSendCoinsDialog,
           ),
+          const Divider(height: 1, indent: 64, color: PlantColors.divider),
+          _ProfileSwitchRow(
+            icon: Icons.visibility_off_rounded,
+            label: 'Скрыть номер телефона',
+            subtitle: _hidePhone ? 'Номер скрыт' : 'Номер виден всем',
+            value: _hidePhone,
+            onChanged: (_) => _toggleHidePhone(),
+          ),
+          const Divider(height: 1, indent: 64, color: PlantColors.divider),
+          _ProfileRow(
+            icon: Icons.logout_rounded,
+            iconColor: PlantColors.danger,
+            label: 'Выйти',
+            labelColor: PlantColors.danger,
+            onTap: () async {
+              await data.clearSession();
+              if (context.mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
+                  (route) => false,
+                );
+              }
+            },
+          ),
+          const Divider(height: 1, color: PlantColors.divider),
         ],
       ),
     );
@@ -819,15 +762,8 @@ class _ChatsList extends StatelessWidget {
               width: 76,
               height: 76,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: PlantColors.brandWash,
-              ),
-              child: const Icon(
-                Icons.chat_bubble_outline_rounded,
-                size: 34,
-                color: PlantColors.brand,
-              ),
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: PlantColors.brandWash),
+              child: const Icon(Icons.chat_bubble_outline_rounded, size: 34, color: PlantColors.brand),
             ),
             const SizedBox(height: 16),
             Text('Нет чатов', style: PlantText.title(size: 18)),
@@ -845,12 +781,7 @@ class _ChatsList extends StatelessWidget {
                 icon: Icons.search_rounded,
                 height: 50,
                 onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SearchPeopleScreen(),
-                    ),
-                  );
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchPeopleScreen()));
                 },
               ),
             ),
@@ -878,27 +809,18 @@ class _ChatsList extends StatelessWidget {
         return FadeSlideIn(
           index: index,
           child: _GlassListTile(
-          avatar: isGroup
-              ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
-              : PlantAvatar.forUser(user, radius: 27),
-          title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? ''),
-          subtitle: last?.preview ??
-              (isGroup ? 'Групповой чат' : 'Начните переписку'),
-          trailing: last == null
-              ? null
-              : Text(
-                  PlantDataService.formatTime(last.sentAt),
-                  style: PlantText.micro(size: 12),
-                ),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ChatScreen(chatId: chat.id),
-              ),
-            );
-          },
-        ),
+            avatar: isGroup
+                ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
+                : PlantAvatar.forUser(user, radius: 27),
+            title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? ''),
+            subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
+            trailing: last == null
+                ? null
+                : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
+            },
+          ),
         );
       },
     );
@@ -907,7 +829,6 @@ class _ChatsList extends StatelessWidget {
 
 class _ChannelsList extends StatelessWidget {
   const _ChannelsList({required this.channels});
-
 
   Widget _showCreateChannel() {
     return const CreateChannelScreen();
@@ -924,8 +845,7 @@ class _ChannelsList extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.campaign_outlined,
-                size: 64, color: PlantColors.accent.withValues(alpha: 0.35)),
+            Icon(Icons.campaign_outlined, size: 64, color: PlantColors.accent.withValues(alpha: 0.35)),
             const SizedBox(height: 14),
             Text('Нет каналов', style: PlantText.title(size: 18)),
             const SizedBox(height: 8),
@@ -942,12 +862,7 @@ class _ChannelsList extends StatelessWidget {
                 icon: Icons.add_rounded,
                 height: 50,
                 onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => _showCreateChannel(),
-                    ),
-                  );
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => _showCreateChannel()));
                 },
               ),
             ),
@@ -960,12 +875,7 @@ class _ChannelsList extends StatelessWidget {
                 variant: PlantButtonVariant.glass,
                 height: 50,
                 onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SearchChannelsScreen(),
-                    ),
-                  );
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchChannelsScreen()));
                 },
               ),
             ),
@@ -986,30 +896,21 @@ class _ChannelsList extends StatelessWidget {
         return FadeSlideIn(
           index: index,
           child: _GlassListTile(
-          avatar: PlantAvatar.forChannel(channel, radius: 27),
-          title: channel.name,
-          badge: isOwner ? 'владелец' : null,
-          subtitle: last?.content.isNotEmpty == true &&
-                  last!.type == MessageType.text
-              ? last.content
-              : last?.type == MessageType.photo
-                  ? '📷 Фото'
-                  : last?.type == MessageType.videoCircle
-                      ? '⭕ Видеокружок'
-                      : channel.description,
-          trailing: Text(
-            '${channel.subscriberIds.length} 👥',
-            style: PlantText.micro(size: 12),
+            avatar: PlantAvatar.forChannel(channel, radius: 27),
+            title: channel.name,
+            badge: isOwner ? 'владелец' : null,
+            subtitle: last?.content.isNotEmpty == true && last!.type == MessageType.text
+                ? last.content
+                : last?.type == MessageType.photo
+                ? '📷 Фото'
+                : last?.type == MessageType.videoCircle
+                ? '⭕ Видеокружок'
+                : channel.description,
+            trailing: Text('${channel.subscriberIds.length} 👥', style: PlantText.micro(size: 12)),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: channel.id)));
+            },
           ),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ChannelScreen(channelId: channel.id),
-              ),
-            );
-          },
-        ),
         );
       },
     );
@@ -1023,66 +924,48 @@ class _SubTabSwitch extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
 
-  static const _items = [
-    (icon: Icons.chat_bubble_outline_rounded, label: 'Чаты'),
-    (icon: Icons.campaign_outlined, label: 'Каналы'),
-  ];
+  static const _labels = ['Чаты', 'Каналы'];
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: PlantColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: PlantColors.hairline)),
       ),
       child: Row(
         children: [
-          for (var i = 0; i < _items.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(i),
-                child: AnimatedContainer(
-                  duration: PlantMotion.base,
-                  curve: PlantMotion.curve,
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(
-                    color: i == index ? PlantColors.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(11),
-                    boxShadow: i == index ? PlantColors.shadowSoft : null,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedContainer(
-                        duration: PlantMotion.base,
-                        curve: PlantMotion.curve,
-                        child: Icon(
-                          _items[i].icon,
-                          size: 17,
-                          color: i == index
-                              ? PlantColors.brand
-                              : PlantColors.inkMuted,
-                        ),
+          for (var i = 0; i < _labels.length; i++)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(i),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: PlantMotion.base,
+                      curve: PlantMotion.curve,
+                      style: PlantText.title(
+                        size: 14.5,
+                        color: i == index ? PlantColors.brand : PlantColors.inkMuted,
+                        weight: i == index ? FontWeight.w700 : FontWeight.w600,
                       ),
-                      const SizedBox(width: 7),
-                      AnimatedDefaultTextStyle(
-                        duration: PlantMotion.base,
-                        curve: PlantMotion.curve,
-                        style: PlantText.button(
-                          size: 13.5,
-                          color: i == index
-                              ? PlantColors.brandDeep
-                              : PlantColors.inkMuted,
-                        ),
-                        child: Text(_items[i].label),
-                      ),
-                    ],
-                  ),
+                      child: Text(_labels[i]),
+                    ),
+                    const SizedBox(height: 7),
+                    AnimatedContainer(
+                      duration: PlantMotion.base,
+                      curve: PlantMotion.curve,
+                      height: 2,
+                      width: i == index ? 26 : 0,
+                      decoration: BoxDecoration(color: PlantColors.brand, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ],
                 ),
               ),
             ),
+          const Spacer(),
         ],
       ),
     );
@@ -1138,21 +1021,12 @@ class _GlassListTile extends StatelessWidget {
                       if (badge != null) ...[
                         const SizedBox(width: 7),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
                             color: PlantColors.brandWash,
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: Text(
-                            badge!,
-                            style: PlantText.micro(
-                              size: 10.5,
-                              color: PlantColors.brandDeep,
-                            ),
-                          ),
+                          child: Text(badge!, style: PlantText.micro(size: 10.5, color: PlantColors.brandDeep)),
                         ),
                       ],
                     ],
@@ -1162,18 +1036,12 @@ class _GlassListTile extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: PlantText.caption(
-                      size: 13.5,
-                      color: PlantColors.inkSoft,
-                    ),
+                    style: PlantText.caption(size: 13.5, color: PlantColors.inkSoft),
                   ),
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 10),
-              trailing!,
-            ],
+            if (trailing != null) ...[const SizedBox(width: 10), trailing!],
           ],
         ),
       ),
@@ -1188,12 +1056,7 @@ class _ListDivider extends StatelessWidget {
   final double indent;
 
   @override
-  Widget build(BuildContext context) => Divider(
-        height: 1,
-        thickness: 1,
-        indent: indent,
-        color: PlantColors.divider,
-      );
+  Widget build(BuildContext context) => Divider(height: 1, thickness: 1, indent: indent, color: PlantColors.divider);
 }
 
 /// Строка-действие в карточке профиля.
@@ -1226,21 +1089,14 @@ class _ProfileRow extends StatelessWidget {
                 width: 34,
                 height: 34,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: iconColor.withValues(alpha: 0.14),
-                ),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: iconColor.withValues(alpha: 0.14)),
                 child: Icon(icon, size: 18, color: iconColor),
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(
-                  label,
-                  style: PlantText.title(size: 15.5, color: labelColor),
-                ),
+                child: Text(label, style: PlantText.title(size: 15.5, color: labelColor)),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 20, color: PlantColors.muted),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: PlantColors.muted),
             ],
           ),
         ),
@@ -1275,10 +1131,7 @@ class _ProfileSwitchRow extends StatelessWidget {
             width: 34,
             height: 34,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: PlantColors.accent.withValues(alpha: 0.14),
-            ),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: PlantColors.accent.withValues(alpha: 0.14)),
             child: Icon(icon, size: 18, color: PlantColors.accentDeep),
           ),
           const SizedBox(width: 14),
@@ -1304,8 +1157,7 @@ class _ProfileSwitchRow extends StatelessWidget {
   }
 }
 
-
-/// Круглая кнопка действия в шапке.
+/// Кнопка действия в шапке: иконка без плашки.
 class _HeaderAction extends StatelessWidget {
   const _HeaderAction({required this.icon, required this.onPressed});
 
@@ -1314,22 +1166,14 @@ class _HeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: PressableScale(
-        onTap: onPressed,
-        scale: 0.9,
-        child: Container(
-          width: 38,
-          height: 38,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: PlantColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: PlantColors.hairline),
-          ),
-          child: Icon(icon, size: 19, color: PlantColors.brandDeep),
-        ),
+    return PressableScale(
+      onTap: onPressed,
+      scale: 0.88,
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        child: Icon(icon, size: 22, color: PlantColors.ink),
       ),
     );
   }

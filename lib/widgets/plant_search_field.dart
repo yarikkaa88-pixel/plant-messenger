@@ -5,16 +5,9 @@ import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
 import 'plant_glass.dart';
 
-/// Поле поиска.
-///
-/// В покое — мягкая плашка, в фокусе — белый фон с зелёной рамкой.
+/// Поле поиска: серая плашка со скруглением 10 и курсором бренда.
 class PlantSearchField extends StatefulWidget {
-  const PlantSearchField({
-    super.key,
-    required this.hint,
-    required this.onChanged,
-    this.controller,
-  });
+  const PlantSearchField({super.key, required this.hint, required this.onChanged, this.controller});
 
   final String hint;
   final ValueChanged<String> onChanged;
@@ -54,20 +47,13 @@ class _PlantSearchFieldState extends State<PlantSearchField> {
       curve: PlantMotion.curve,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       decoration: BoxDecoration(
-        color: _focused ? PlantColors.surface : PlantColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: _focused ? PlantColors.brand : PlantColors.hairline,
-          width: _focused ? 1.6 : 1,
-        ),
+        color: PlantColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _focused ? PlantColors.brandBright : Colors.transparent, width: 1),
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.search_rounded,
-            size: 20,
-            color: _focused ? PlantColors.brand : PlantColors.inkMuted,
-          ),
+          Icon(Icons.search_rounded, size: 20, color: PlantColors.inkMuted),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -81,10 +67,7 @@ class _PlantSearchFieldState extends State<PlantSearchField> {
               style: PlantText.body(size: 15),
               decoration: InputDecoration(
                 hintText: widget.hint,
-                hintStyle: PlantText.body(
-                  size: 15,
-                  color: PlantColors.inkMuted,
-                ),
+                hintStyle: PlantText.body(size: 15, color: PlantColors.inkMuted),
                 isDense: true,
                 filled: false,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -107,11 +90,7 @@ class _PlantSearchFieldState extends State<PlantSearchField> {
                 },
                 child: const Padding(
                   padding: EdgeInsets.only(left: 6),
-                  child: Icon(
-                    Icons.cancel_rounded,
-                    size: 18,
-                    color: PlantColors.inkMuted,
-                  ),
+                  child: Icon(Icons.cancel_rounded, size: 18, color: PlantColors.inkMuted),
                 ),
               ),
             ),
@@ -124,12 +103,7 @@ class _PlantSearchFieldState extends State<PlantSearchField> {
 
 /// Полоса реакций.
 class ReactionBar extends StatelessWidget {
-  const ReactionBar({
-    super.key,
-    required this.reactions,
-    required this.currentUserId,
-    required this.onReact,
-  });
+  const ReactionBar({super.key, required this.reactions, required this.currentUserId, required this.onReact});
 
   final Map<String, List<String>> reactions;
   final String currentUserId;
@@ -156,9 +130,7 @@ class ReactionBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: mine ? PlantColors.brand : PlantColors.surface,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: mine ? PlantColors.brand : PlantColors.hairline,
-                ),
+                border: Border.all(color: mine ? PlantColors.brand : PlantColors.hairline),
               ),
               child: Text(
                 count > 0 ? '$emoji $count' : emoji,
@@ -282,19 +254,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
               turns: _menuOpen ? 0.125 : 0,
               duration: PlantMotion.base,
               curve: PlantMotion.curve,
-              child: Container(
-                width: 44,
+              child: const SizedBox(
+                width: 40,
                 height: 44,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: PlantColors.surfaceMuted,
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  size: 23,
-                  color: PlantColors.inkSoft,
-                ),
+                child: Icon(Icons.add_rounded, size: 24, color: PlantColors.inkSoft),
               ),
             ),
           ),
@@ -305,12 +268,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
               curve: PlantMotion.curve,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                color: _focused ? PlantColors.surface : PlantColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(
-                  color: _focused ? PlantColors.brand : PlantColors.hairline,
-                  width: _focused ? 1.6 : 1,
-                ),
+                color: PlantColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _focused ? PlantColors.brandBright : Colors.transparent, width: 1),
               ),
               child: TextField(
                 controller: widget.controller,
@@ -322,10 +282,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 style: PlantText.body(size: 15.5),
                 decoration: InputDecoration(
                   hintText: 'Сообщение',
-                  hintStyle: PlantText.body(
-                    size: 15,
-                    color: PlantColors.inkMuted,
-                  ),
+                  hintStyle: PlantText.body(size: 15, color: PlantColors.inkMuted),
                   isDense: true,
                   filled: false,
                   contentPadding: const EdgeInsets.symmetric(vertical: 13),
@@ -353,19 +310,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: active ? PlantColors.accentGradient : null,
-                    color: active ? null : PlantColors.surfaceMuted,
-                    boxShadow: active ? PlantColors.shadowAccent : null,
+                    color: active ? PlantColors.brand : PlantColors.brand.withValues(alpha: 0.12),
                   ),
                   child: AnimatedScale(
                     scale: active ? 1 : 0.92,
                     duration: PlantMotion.base,
                     curve: PlantMotion.curve,
-                    child: Icon(
-                      Icons.arrow_upward_rounded,
-                      size: 22,
-                      color: active ? Colors.white : PlantColors.inkMuted,
-                    ),
+                    child: Icon(Icons.arrow_upward_rounded, size: 22, color: active ? Colors.white : PlantColors.brand),
                   ),
                 ),
               );

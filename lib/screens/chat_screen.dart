@@ -16,7 +16,7 @@ import '../theme/plant_typography.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/plant_avatar.dart';
 import '../widgets/plant_background.dart';
-import '../widgets/plant_glass.dart';
+
 import '../widgets/plant_search_field.dart';
 import 'channel_profile_screen.dart';
 import 'user_profile_screen.dart';
@@ -101,11 +101,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty) return;
     _controller.clear();
     try {
-      await _data.sendMessage(
-        chatId: widget.chatId,
-        type: MessageType.text,
-        content: text,
-      );
+      await _data.sendMessage(chatId: widget.chatId, type: MessageType.text, content: text);
       _scrollToBottom();
     } catch (e) {
       _showError(e);
@@ -125,12 +121,7 @@ class _ChatScreenState extends State<ChatScreen> {
         path = result?.files.single.path;
       }
       if (path == null) return;
-      await _data.sendMessage(
-        chatId: widget.chatId,
-        type: MessageType.photo,
-        content: path,
-        file: File(path),
-      );
+      await _data.sendMessage(chatId: widget.chatId, type: MessageType.photo, content: path, file: File(path));
       _scrollToBottom();
     } catch (e) {
       _showError(e);
@@ -148,12 +139,7 @@ class _ChatScreenState extends State<ChatScreen> {
         path = result?.files.single.path;
       }
       if (path == null) return;
-      await _data.sendMessage(
-        chatId: widget.chatId,
-        type: MessageType.videoCircle,
-        content: path,
-        file: File(path),
-      );
+      await _data.sendMessage(chatId: widget.chatId, type: MessageType.videoCircle, content: path, file: File(path));
       _scrollToBottom();
     } catch (e) {
       _showError(e);
@@ -172,17 +158,12 @@ class _ChatScreenState extends State<ChatScreen> {
         title: const Text('Изменить сообщение'),
         content: TextField(
           controller: controller,
-          decoration: const InputDecoration(
-            hintText: 'Введите новый текст...',
-          ),
+          decoration: const InputDecoration(hintText: 'Введите новый текст...'),
           autofocus: true,
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Сохранить'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Сохранить')),
         ],
       ),
     );
@@ -211,120 +192,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _renameGroup(PlantChat chat) async {
-    final controller = TextEditingController(text: chat.name ?? 'Групповой чат');
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Название группы'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Название'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Сохранить')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (newName == null || newName.isEmpty) return;
-    try {
-      await _data.updateGroupChat(widget.chatId, name: newName);
-    } catch (e) {
-      _showError(e);
-    }
-  }
-
-  Future<void> _changeGroupAvatar() async {
-    String? path;
-    try {
-      try {
-        final picked = await _picker.pickImage(source: ImageSource.gallery);
-        path = picked?.path;
-      } catch (_) {
-        final result = await FilePicker.platform.pickFiles(type: FileType.image);
-        path = result?.files.single.path;
-      }
-      if (path == null) return;
-      await _data.updateGroupChat(widget.chatId, avatarFile: File(path));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Аватар группы обновлён', style: GoogleFonts.nunito()),
-            backgroundColor: PlantColors.header,
-          ),
-        );
-      }
-    } catch (e) {
-      _showError(e);
-    }
-  }
-
-  Future<void> _addGroupAdmin(PlantChat chat) async {
-    final currentUserId = _data.currentUserId!;
-    final candidates = chat.participantIds
-        .where((id) => id != chat.ownerId && id != currentUserId && !chat.adminIds.contains(id))
-        .toList();
-    if (candidates.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Нет участников, которых можно назначить администратором')),
-      );
-      return;
-    }
-    final users = <PlantUser?>[
-      for (final id in candidates) await _data.fetchUserById(id),
-    ];
-    if (!mounted) return;
-    final selectedId = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Назначить администратора'),
-        children: [
-          for (final user in users)
-            if (user != null)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, user.id),
-                child: Text('${user.nickname} (@${user.tag})'),
-              ),
-        ],
-      ),
-    );
-    if (selectedId == null) return;
-    try {
-      await _data.addGroupAdmin(widget.chatId, selectedId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Администратор назначен', style: GoogleFonts.nunito()),
-            backgroundColor: PlantColors.header,
-          ),
-        );
-      }
-    } catch (e) {
-      _showError(e);
-    }
-  }
-
   Future<void> _openGroupProfile(PlantChat chat) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ChannelProfileScreen(chatId: chat.id),
-      ),
-    );
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelProfileScreen(chatId: chat.id)));
     if (mounted) setState(() {});
   }
 
   Future<void> _openUserProfile(PlantUser user) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => UserProfileScreen(user: user),
-      ),
-    );
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
     if (mounted) setState(() {});
   }
 
@@ -335,10 +209,7 @@ class _ChatScreenState extends State<ChatScreen> {
         title: const Text('Выйти из группы?'),
         content: const Text('Вы покинете групповой чат.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: PlantColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -357,66 +228,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _configureGroup(PlantChat chat) async {
-    if (chat.participantIds.length < 3) return;
-    final currentUserId = _data.currentUserId!;
-    final isOwner = chat.ownerId == currentUserId;
-    await showPlantSheet<void>(
-      context,
-      isScrollControlled: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PlantSheetAction(
-            icon: Icons.edit_outlined,
-            label: 'Переименовать группу',
-            subtitle: 'Новое название чата',
-            onTap: () {
-              Navigator.pop(context);
-              _renameGroup(chat);
-            },
-          ),
-          PlantSheetAction(
-            icon: Icons.image_outlined,
-            label: 'Изменить аватар группы',
-            subtitle: 'Загрузить новое фото',
-            onTap: () {
-              Navigator.pop(context);
-              _changeGroupAvatar();
-            },
-          ),
-          if (isOwner)
-            PlantSheetAction(
-              icon: Icons.admin_panel_settings_outlined,
-              label: 'Назначить администратора',
-              subtitle: 'Выдать права участнику',
-              onTap: () {
-                Navigator.pop(context);
-                _addGroupAdmin(chat);
-              },
-            ),
-          if (chat.adminIds.isNotEmpty)
-            PlantSheetAction(
-              icon: Icons.info_outline,
-              label: 'Администраторы',
-              subtitle: chat.adminIds.length.toString(),
-              color: PlantColors.forest,
-              onTap: () => Navigator.pop(context),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<List<String>> _adminNames(PlantChat chat) async {
-    final names = <String>[];
-    for (final id in chat.adminIds) {
-      final user = await _data.fetchUserById(id);
-      names.add(user?.nickname ?? 'Участник');
-    }
-    return names;
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -424,9 +235,7 @@ class _ChatScreenState extends State<ChatScreen> {
         backgroundColor: Colors.transparent,
         body: PlantBackground(
           gradient: PlantColors.chatAurora,
-          child: const Center(
-            child: CircularProgressIndicator(color: PlantColors.accent),
-          ),
+          child: const Center(child: CircularProgressIndicator(color: PlantColors.accent)),
         ),
       );
     }
@@ -449,20 +258,14 @@ class _ChatScreenState extends State<ChatScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        leadingWidth: 56,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 10),
-          child: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, size: 22),
-            onPressed: () => Navigator.pop(context),
-            style: IconButton.styleFrom(
-              backgroundColor: PlantColors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: PlantColors.hairline),
-              ),
-            ),
-          ),
+        leadingWidth: 48,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, size: 22),
+          onPressed: () => Navigator.pop(context),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: SizedBox(height: 1, child: ColoredBox(color: PlantColors.hairline)),
         ),
         titleSpacing: 0,
         title: InkWell(
@@ -478,11 +281,7 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Row(
               children: [
                 isGroup
-                    ? PlantAvatar.forGroup(
-                        chat.name,
-                        chat.avatarProvider(),
-                        radius: 19,
-                      )
+                    ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 19)
                     : PlantAvatar.forUser(user, radius: 19),
                 const SizedBox(width: 10),
                 Expanded(
@@ -496,9 +295,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        isGroup
-                            ? '${chat.participantIds.length} участников'
-                            : (user == null ? '' : '@${user.tag}'),
+                        isGroup ? '${chat.participantIds.length} участников' : (user == null ? '' : '@${user.tag}'),
                         style: PlantText.caption(size: 12, color: PlantColors.muted),
                       ),
                     ],
@@ -526,36 +323,44 @@ class _ChatScreenState extends State<ChatScreen> {
             Expanded(
               child: chat.messages.isEmpty
                   ? Center(
-                      child: Text(
-                        'Напишите первое сообщение',
-                        style: PlantText.body(
-                          color: PlantColors.muted,
-                          weight: FontWeight.w700,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 28,
+                            color: PlantColors.inkMuted.withValues(alpha: 0.7),
+                          ),
+                          const SizedBox(height: 8),
+                          Text('Напишите первое сообщение', style: PlantText.caption(size: 14)),
+                        ],
                       ),
                     )
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: EdgeInsets.fromLTRB(
-                        12,
-                        kToolbarHeight +
-                            MediaQuery.paddingOf(context).top +
+                  : Builder(
+                      builder: (context) {
+                        final messages = chat.messages.reversed.toList();
+                        return ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            12,
+                            kToolbarHeight + MediaQuery.paddingOf(context).top + 8,
+                            12,
                             8,
-                        12,
-                        8,
-                      ),
-                      reverse: true,
-                      itemCount: chat.messages.length,
-                      itemBuilder: (context, index) {
-                        final msg = chat.messages.reversed.toList()[index];
-                        final isMine = msg.isMine(_data.currentUserId!);
-                        return MessageBubble(
-                          message: msg,
-                          isMine: isMine,
-                          onDelete: isMine ? () => _deleteMessage(msg.id) : null,
-                          onEdit: (isMine && msg.type == MessageType.text)
-                              ? (text) => _editMessage(msg.id, text)
-                              : null,
+                          ),
+                          reverse: true,
+                          itemCount: messages.length,
+                          itemBuilder: (context, index) {
+                            final msg = messages[index];
+                            final isMine = msg.isMine(_data.currentUserId!);
+                            return MessageBubble(
+                              message: msg,
+                              isMine: isMine,
+                              onDelete: isMine ? () => _deleteMessage(msg.id) : null,
+                              onEdit: (isMine && msg.type == MessageType.text)
+                                  ? (text) => _editMessage(msg.id, text)
+                                  : null,
+                            );
+                          },
                         );
                       },
                     ),

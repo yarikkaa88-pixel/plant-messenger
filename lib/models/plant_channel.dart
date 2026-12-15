@@ -1,6 +1,7 @@
 import 'plant_message.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
+
+import '../services/media_url.dart';
 
 class ChannelComment {
   const ChannelComment({
@@ -18,20 +19,20 @@ class ChannelComment {
   final DateTime sentAt;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'userId': userId,
-        'userName': userName,
-        'text': text,
-        'sentAt': sentAt.toIso8601String(),
-      };
+    'id': id,
+    'userId': userId,
+    'userName': userName,
+    'text': text,
+    'sentAt': sentAt.toIso8601String(),
+  };
 
   factory ChannelComment.fromJson(Map<String, dynamic> json) => ChannelComment(
-        id: json['id'] as String,
-        userId: json['userId'] as String,
-        userName: json['userName'] as String,
-        text: json['text'] as String,
-        sentAt: DateTime.parse(json['sentAt'] as String),
-      );
+    id: json['id'] as String,
+    userId: json['userId'] as String,
+    userName: json['userName'] as String,
+    text: json['text'] as String,
+    sentAt: DateTime.parse(json['sentAt'] as String),
+  );
 }
 
 class ChannelPost {
@@ -55,19 +56,18 @@ class ChannelPost {
   final Map<String, List<String>> reactions;
   final List<ChannelComment> comments;
 
-  int get totalReactions =>
-      reactions.values.fold(0, (sum, list) => sum + list.length);
+  int get totalReactions => reactions.values.fold(0, (sum, list) => sum + list.length);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'channelId': channelId,
-        'type': type.name,
-        'content': content,
-        'fileName': fileName,
-        'sentAt': sentAt.toIso8601String(),
-        'reactions': reactions,
-        'comments': comments.map((c) => c.toJson()).toList(),
-      };
+    'id': id,
+    'channelId': channelId,
+    'type': type.name,
+    'content': content,
+    'fileName': fileName,
+    'sentAt': sentAt.toIso8601String(),
+    'reactions': reactions,
+    'comments': comments.map((c) => c.toJson()).toList(),
+  };
 
   factory ChannelPost.fromJson(Map<String, dynamic> json) {
     final rawReactions = json['reactions'] as Map<String, dynamic>? ?? {};
@@ -78,29 +78,23 @@ class ChannelPost {
       content: json['content'] as String,
       fileName: json['fileName'] as String?,
       sentAt: DateTime.parse(json['sentAt'] as String),
-      reactions: rawReactions.map(
-        (key, value) => MapEntry(key, (value as List).cast<String>()),
-      ),
+      reactions: rawReactions.map((key, value) => MapEntry(key, (value as List).cast<String>())),
       comments: (json['comments'] as List? ?? [])
           .map((e) => ChannelComment.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
   }
 
-  ChannelPost copyWith({
-    Map<String, List<String>>? reactions,
-    List<ChannelComment>? comments,
-  }) =>
-      ChannelPost(
-        id: id,
-        channelId: channelId,
-        type: type,
-        content: content,
-        fileName: fileName,
-        sentAt: sentAt,
-        reactions: reactions ?? this.reactions,
-        comments: comments ?? this.comments,
-      );
+  ChannelPost copyWith({Map<String, List<String>>? reactions, List<ChannelComment>? comments}) => ChannelPost(
+    id: id,
+    channelId: channelId,
+    type: type,
+    content: content,
+    fileName: fileName,
+    sentAt: sentAt,
+    reactions: reactions ?? this.reactions,
+    comments: comments ?? this.comments,
+  );
 }
 
 class PlantChannel {
@@ -132,41 +126,33 @@ class PlantChannel {
   bool isSubscribed(String userId) => subscriberIds.contains(userId);
   bool isBanned(String userId) => bannedUserIds.contains(userId);
 
-  ImageProvider avatarProvider() {
-    final path = avatarPath;
-    if (path == null || path.isEmpty) return const AssetImage('default_avatar.png');
-    if (path.startsWith('data:')) return MemoryImage(base64Decode(path.split(',').last));
-    if (path.startsWith('http')) return NetworkImage(path);
-    return const AssetImage('default_avatar.png');
-  }
+  ImageProvider avatarProvider() => mediaImageProvider(avatarPath) ?? const AssetImage('default_avatar.png');
 
   ChannelPost? get lastPost => posts.isEmpty ? null : posts.last;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'description': description,
-        'ownerId': ownerId,
-        'avatarPath': avatarPath,
-        'subscriberIds': subscriberIds,
-        'adminIds': adminIds,
-        'bannedUserIds': bannedUserIds,
-        'posts': posts.map((p) => p.toJson()).toList(),
-      };
+    'id': id,
+    'name': name,
+    'description': description,
+    'ownerId': ownerId,
+    'avatarPath': avatarPath,
+    'subscriberIds': subscriberIds,
+    'adminIds': adminIds,
+    'bannedUserIds': bannedUserIds,
+    'posts': posts.map((p) => p.toJson()).toList(),
+  };
 
   factory PlantChannel.fromJson(Map<String, dynamic> json) => PlantChannel(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        description: json['description'] as String,
-        ownerId: json['ownerId'] as String,
-        avatarPath: json['avatarPath'] as String?,
-        subscriberIds: (json['subscriberIds'] as List? ?? []).cast<String>(),
-        adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
-        bannedUserIds: (json['bannedUserIds'] as List? ?? []).cast<String>(),
-        posts: (json['posts'] as List? ?? [])
-            .map((e) => ChannelPost.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String,
+    ownerId: json['ownerId'] as String,
+    avatarPath: json['avatarPath'] as String?,
+    subscriberIds: (json['subscriberIds'] as List? ?? []).cast<String>(),
+    adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
+    bannedUserIds: (json['bannedUserIds'] as List? ?? []).cast<String>(),
+    posts: (json['posts'] as List? ?? []).map((e) => ChannelPost.fromJson(e as Map<String, dynamic>)).toList(),
+  );
 
   PlantChannel copyWith({
     List<String>? subscriberIds,
@@ -174,16 +160,15 @@ class PlantChannel {
     List<String>? adminIds,
     List<String>? bannedUserIds,
     List<ChannelPost>? posts,
-  }) =>
-      PlantChannel(
-        id: id,
-        name: name,
-        description: description,
-        ownerId: ownerId,
-        avatarPath: avatarPath ?? this.avatarPath,
-        subscriberIds: subscriberIds ?? this.subscriberIds,
-        adminIds: adminIds ?? this.adminIds,
-        bannedUserIds: bannedUserIds ?? this.bannedUserIds,
-        posts: posts ?? this.posts,
-      );
+  }) => PlantChannel(
+    id: id,
+    name: name,
+    description: description,
+    ownerId: ownerId,
+    avatarPath: avatarPath ?? this.avatarPath,
+    subscriberIds: subscriberIds ?? this.subscriberIds,
+    adminIds: adminIds ?? this.adminIds,
+    bannedUserIds: bannedUserIds ?? this.bannedUserIds,
+    posts: posts ?? this.posts,
+  );
 }

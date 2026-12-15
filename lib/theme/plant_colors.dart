@@ -2,95 +2,95 @@ import 'package:flutter/material.dart';
 
 /// Дизайн-токены PLANT.
 ///
-/// Одна зелёная семья плюс нейтрали: поверхности идут слоями (фон → карточка →
-/// поле), границы — тонкие, тени — почти незаметные. Имена старых токенов
-/// сохранены, чтобы экраны продолжали собираться.
+/// Плоская светлая схема: белые поверхности, серо-зелёный холст, один
+/// насыщенный акцент. Градиентов и «свечения» нет — разделение дают границы
+/// и контраст текста. Имена старых токенов сохранены, чтобы экраны собирались.
 abstract final class PlantColors {
   // ───────────────────────── Фоны ────────────────────────────────
   /// Карточка, панель, пузырь входящего сообщения.
   static const lime = Color(0xFFFFFFFF);
 
   /// Мягкая заливка: поля ввода, чипы, сегменты.
-  static const limeLight = Color(0xFFEEF3F0);
+  static const limeLight = Color(0xFFF2F5F3);
 
-  /// Фон приложения и ленты сообщений.
-  static const chatBg = Color(0xFFF4F7F5);
+  /// Холст приложения и лента сообщений.
+  static const chatBg = Color(0xFFEDF1EE);
 
   /// Подсветка строки списка.
-  static const listTile = Color(0xFFF0F6F2);
+  static const listTile = Color(0xFFF1F5F2);
 
   // ───────────────────────── Текст ───────────────────────────────
-  static const darkGreen = Color(0xFF0E1F17);
-  static const forest = Color(0xFF4E635A);
-  static const muted = Color(0xFF86988F);
+  static const darkGreen = Color(0xFF0F1A14);
+  static const forest = Color(0xFF4A5A52);
+  static const muted = Color(0xFF7C8B83);
 
   /// Разделитель-хэйрлайн.
-  static const divider = Color(0xFFE3EAE6);
+  static const divider = Color(0xFFE2E8E4);
 
   // ───────────────────────── Акценты ─────────────────────────────
-  static const button = Color(0xFF0E8F55);
-  static const header = Color(0xFF0E8F55);
-  static const accent = Color(0xFF0E8F55);
-  static const accentDeep = Color(0xFF0A7A48);
-  static const accentSoft = Color(0xFFCDEBD8);
-  static const mint = Color(0xFF2FBF7B);
-  static const teal = Color(0xFF0E8F55);
-  static const gold = Color(0xFFC8901F);
-  static const danger = Color(0xFFD64545);
+  static const button = Color(0xFF0E7C4A);
+  static const header = Color(0xFF0E7C4A);
+  static const accent = Color(0xFF0E7C4A);
+  static const accentDeep = Color(0xFF0A5F39);
+  static const accentSoft = Color(0xFFD9EEE3);
+  static const mint = Color(0xFF22A05F);
+  static const teal = Color(0xFF0E7C4A);
+  static const gold = Color(0xFFB07C14);
+  static const danger = Color(0xFFC6413B);
 
   /// Фон выбранного пункта.
-  static const selected = Color(0xFFE7F6EC);
+  static const selected = Color(0xFFE4F2EA);
 
-  // ─────────────── Семантические токены (новый слой) ─────────────
+  // ─────────────── Семантические токены ─────────────────────────
   static const surface = Color(0xFFFFFFFF);
-  static const surfaceMuted = Color(0xFFF0F4F1);
-  static const hairline = Color(0xFFE3EAE6);
-  static const ink = Color(0xFF0E1F17);
-  static const inkSoft = Color(0xFF4E635A);
-  static const inkMuted = Color(0xFF86988F);
-  static const brand = Color(0xFF0E8F55);
-  static const brandDeep = Color(0xFF0A7A48);
-  static const brandBright = Color(0xFF2FBF7B);
-  static const brandWash = Color(0xFFE7F6EC);
+  static const surfaceMuted = Color(0xFFF2F5F3);
+  static const hairline = Color(0xFFE2E8E4);
+  static const ink = Color(0xFF0F1A14);
+  static const inkSoft = Color(0xFF4A5A52);
+  static const inkMuted = Color(0xFF7C8B83);
+  static const brand = Color(0xFF0E7C4A);
+  static const brandDeep = Color(0xFF0A5F39);
+  static const brandBright = Color(0xFF22A05F);
+  static const brandWash = Color(0xFFE4F2EA);
 
   // ───────────────────── Сообщения ───────────────────────────────
-  /// Исходящий пузырь — мягкая зелень.
-  static const bubbleSent = Color(0xFFDCF3E3);
+  /// Исходящий пузырь.
+  static const bubbleSent = Color(0xFFDCF0E4);
 
-  /// Входящий пузырь — белый.
+  /// Входящий пузырь.
   static const bubbleReceived = Color(0xFFFFFFFF);
 
   /// Отметка «прочитано».
-  static const readTick = Color(0xFF2FBF7B);
+  static const readTick = Color(0xFF22A05F);
 
-  static const inputBorder = Color(0xFF0E8F55);
-  static const pattern = Color(0x0D0E8F55);
+  static const inputBorder = Color(0xFF0E7C4A);
+  static const pattern = Color(0x00000000);
 
   // ───────── Токены прошлых версий (оставлены для совместимости) ──
   static const glass = Color(0xFFFFFFFF);
   static const glassStrong = Color(0xFFFFFFFF);
-  static const glassSoft = Color(0xFFF0F4F1);
+  static const glassSoft = Color(0xFFF2F5F3);
   static const glassFaint = Color(0x00FFFFFF);
-  static const glassBorder = Color(0xFFE3EAE6);
-  static const glassBorderSoft = Color(0xFFE3EAE6);
-  static const glassShadow = Color(0x0F0E1F17);
+  static const glassBorder = Color(0xFFE2E8E4);
+  static const glassBorderSoft = Color(0xFFE2E8E4);
+  static const glassShadow = Color(0x00000000);
 
   static const onAccent = Colors.white;
   static const onGlass = darkGreen;
 
-  // ───────────────────────── Градиенты ───────────────────────────
-  /// Фон приложения: почти незаметный переход сверху вниз.
+  // ─────────────── Градиенты (сведены к плоской заливке) ─────────
+  /// Фон списков.
   static const aurora = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFF7FAF8), Color(0xFFF1F6F3)],
+    colors: [Color(0xFFFBFCFB), Color(0xFFFBFCFB)],
   );
 
-  /// Фон чата.
+  /// Фон переписки.
   static const chatAurora = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFF6FAF7), Color(0xFFF0F6F2)],
+    colors: [chatBg, chatBg],
   );
 
   static const cardGradient = LinearGradient(
@@ -105,23 +105,22 @@ abstract final class PlantColors {
     colors: [lime, lime],
   );
 
-  /// Акцентная кнопка: два близких тона дают мягкий объём.
   static const accentGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFF149A5C), Color(0xFF0C8550)],
+    colors: [brand, brand],
   );
 
   static const accentHairline = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0x00FFFFFF), Color(0x00FFFFFF)],
+    colors: [Color(0x00000000), Color(0x00000000)],
   );
 
   static const bubbleSentGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFE1F6E8), Color(0xFFD7F1E0)],
+    colors: [bubbleSent, bubbleSent],
   );
 
   static const bubbleReceivedGradient = LinearGradient(
@@ -134,40 +133,30 @@ abstract final class PlantColors {
   static const brandGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF1AA766), Color(0xFF0A7A48)],
+    colors: [brand, brand],
   );
 
   static const coinGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFD9A63A), Color(0xFFC08A1B)],
+    colors: [gold, gold],
   );
 
   static const dangerGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFE15B5B), Color(0xFFC93F3F)],
+    colors: [danger, danger],
   );
 
   // ───────────────────────── Тени ────────────────────────────────
   /// Тень уровня «поле/чип».
-  static const shadowSoft = <BoxShadow>[
-    BoxShadow(color: Color(0x0A0E1F17), blurRadius: 2, offset: Offset(0, 1)),
-  ];
+  static const shadowSoft = <BoxShadow>[];
 
-  /// Тень карточки.
-  static const shadowCard = <BoxShadow>[
-    BoxShadow(color: Color(0x080E1F17), blurRadius: 3, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x0A0E1F17), blurRadius: 16, offset: Offset(0, 6)),
-  ];
+  /// Тень карточки — не нужна, разделяет граница.
+  static const shadowCard = <BoxShadow>[];
 
-  static const shadowAccent = <BoxShadow>[
-    BoxShadow(color: Color(0x2A0E8F55), blurRadius: 18, offset: Offset(0, 6)),
-  ];
+  static const shadowAccent = <BoxShadow>[];
 
-  /// Тень «парящей» панели (нижняя навигация, панель ввода).
-  static const shadowFloating = <BoxShadow>[
-    BoxShadow(color: Color(0x0D0E1F17), blurRadius: 4, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x140E1F17), blurRadius: 24, offset: Offset(0, 10)),
-  ];
+  /// Тень «парящей» панели.
+  static const shadowFloating = <BoxShadow>[];
 }

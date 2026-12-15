@@ -101,11 +101,54 @@ async function seedDemoUsers() {
   }
 }
 
+const EXT_BY_MIME = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/heic': '.heic',
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+};
+
+function mediaFileName(file) {
+  const original = path.extname(file.originalname || '').toLowerCase();
+  const ext = EXT_BY_MIME[file.mimetype] || original || '';
+  return `${Date.now().toString(36)}-${uuidv4().replace(/-/g, '').slice(0, 12)}${ext}`;
+}
+
+/// Медиа живёт в Supabase Storage, если он настроен, иначе на диске в uploads/.
+/// В БД пишем короткий URL, а не сам файл: иначе каждый список сообщений тянет
+/// мегабайты base64 и фотографии в переписке «отваливаются».
 async function saveMedia(file) {
-  // Сохраняем как base64 data URL — работает везде, не зависит от статики
-  const base64 = file.buffer.toString('base64');
   const mime = file.mimetype || 'application/octet-stream';
-  return { content: `data:${mime};base64,${base64}`, fileName: file.originalname };
+  const fileName = file.originalname || 'file';
+  const key = mediaFileName(file);
+
+  if (supabase) {
+    try {
+      const { error } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .upload(key, file.buffer, { contentType: mime, upsert: false });
+      if (!error) {
+        const { data } = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(key);
+        if (data?.publicUrl) return { content: data.publicUrl, fileName };
+      } else {
+        console.error('supabase upload failed:', error.message);
+      }
+    } catch (e) {
+      console.error('supabase upload error:', e.message);
+    }
+  }
+
+  // Без внешнего хранилища держим файл в БД: диск на Render пересоздаётся при
+  // каждом деплое, и фотографии в истории переставали открываться. В JSON эти
+  // байты не попадают — наружу отдаётся /api/media/:kind/:id.
+  return {
+    content: `data:${mime};base64,${file.buffer.toString('base64')}`,
+    fileName,
+  };
 }
 
 function messageToJson(row, currentUserId) {
@@ -114,11 +157,18 @@ function messageToJson(row, currentUserId) {
     chatId: row.chatId,
     senderId: row.senderId,
     type: row.type,
-    content: row.content,
+    content: mediaUrl(row.content, 'message', row.id),
     fileName: row.fileName,
     sentAt: row.sentAt,
     isMine: row.senderId === currentUserId,
   };
+}
+
+/// Старые записи хранят медиа как base64 прямо в поле. Отдаём их отдельным
+/// адресом, чтобы списки чатов оставались лёгкими и картинки кэшировались.
+function mediaUrl(value, kind, id) {
+  if (!value || !value.startsWith('data:')) return value;
+  return `/api/media/${kind}/${id}`;
 }
 
 function postToJson(post, reactionsByEmoji, comments) {
@@ -126,7 +176,7 @@ function postToJson(post, reactionsByEmoji, comments) {
     id: post.id,
     channelId: post.channelId,
     type: post.type,
-    content: post.content,
+    content: mediaUrl(post.content, 'post', post.id),
     fileName: post.fileName,
     sentAt: post.sentAt,
     reactions: reactionsByEmoji,
@@ -140,7 +190,7 @@ function channelToJson(channel, posts = []) {
     name: channel.name,
     description: channel.description,
     ownerId: channel.ownerId,
-    avatarPath: channel.avatarPath,
+    avatarPath: mediaUrl(channel.avatarPath, 'channel', channel.id),
     subscriberIds: channel.subscribers.map((s) => s.userId),
     adminIds: (channel.admins || []).map((a) => a.userId),
     bannedUserIds: (channel.bans || []).map((b) => b.userId),
@@ -367,7 +417,7 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
       id: m.chat.id,
       name: m.chat.name,
       ownerId: m.chat.ownerId,
-      avatarPath: m.chat.avatarPath,
+      avatarPath: mediaUrl(m.chat.avatarPath, 'chat', m.chat.id),
       adminIds: (m.chat.admins || []).map((a) => a.userId),
       participantIds: participants,
       otherUser: other ? userToJson(other) : null,
@@ -418,7 +468,7 @@ app.get('/api/chats/:id', authMiddleware, async (req, res) => {
     id: chat.id,
     name: chat.name,
     ownerId: chat.ownerId,
-    avatarPath: chat.avatarPath,
+    avatarPath: mediaUrl(chat.avatarPath, 'chat', chat.id),
     adminIds: (chat.admins || []).map((a) => a.userId),
     participantIds: chat.participants.map((p) => p.userId),
     messages: chat.messages.map((m) => messageToJson(m, userId)),
@@ -434,6 +484,22 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
   let payload = { content: req.body.content || '', fileName: req.body.fileName || null };
   if (req.file) payload = await saveMedia(req.file);
   if (!payload.content) return res.status(400).json({ error: 'empty_content' });
+
+  // Двойной тап по «отправить» успевает уйти двумя запросами. Повтор того же
+  // текста тем же автором в том же чате в пределах пары секунд считаем дублем.
+  if (!req.file && (req.body.type || 'text') === 'text') {
+    const recent = await db.message.findFirst({
+      where: {
+        chatId,
+        senderId: userId,
+        type: 'text',
+        content: payload.content,
+        sentAt: { gte: new Date(Date.now() - 3000) },
+      },
+      orderBy: { sentAt: 'desc' },
+    });
+    if (recent) return res.status(200).json(messageToJson(recent, userId));
+  }
 
   const row = await db.message.create({
     data: {
@@ -917,6 +983,35 @@ app.post('/api/coins/transfer', authMiddleware, async (req, res) => {
 
 app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', app: 'PLANT', uptime: process.uptime() });
+});
+
+/// Отдача медиа, которое исторически лежит в БД как base64 data URL.
+/// Идентификаторы — uuid, они и так доступны только участникам переписки.
+const MEDIA_LOADERS = {
+  message: async (id) => (await db.message.findUnique({ where: { id } }))?.content,
+  post: async (id) => (await db.channelPost.findUnique({ where: { id } }))?.content,
+  user: async (id) => (await db.user.findUnique({ where: { id } }))?.avatarPath,
+  chat: async (id) => (await db.chat.findUnique({ where: { id } }))?.avatarPath,
+  channel: async (id) => (await db.channel.findUnique({ where: { id } }))?.avatarPath,
+};
+
+app.get('/api/media/:kind/:id', async (req, res) => {
+  const load = MEDIA_LOADERS[req.params.kind];
+  if (!load) return res.status(404).end();
+  try {
+    const value = await load(req.params.id);
+    if (!value || !value.startsWith('data:')) return res.status(404).end();
+    const comma = value.indexOf(',');
+    if (comma === -1) return res.status(404).end();
+    const mime = value.slice(5, comma).split(';')[0] || 'application/octet-stream';
+    const buffer = Buffer.from(value.slice(comma + 1), 'base64');
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(buffer);
+  } catch (e) {
+    console.error('media serve error:', e.message);
+    res.status(500).end();
+  }
 });
 
 app.get('/api/ready', async (_, res) => {

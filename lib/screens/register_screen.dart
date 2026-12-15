@@ -69,10 +69,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       case RegisterResult.phoneTaken:
         setState(() => _errorMessage = 'Этот номер уже зарегистрирован');
       case RegisterResult.networkError:
-        setState(
-          () => _errorMessage =
-              'Не удалось подключиться к серверу',
-        );
+        setState(() => _errorMessage = 'Не удалось подключиться к серверу');
     }
   }
 
@@ -100,21 +97,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 26),
-                FadeSlideIn(
-                  child: Text(
-                    'Создать аккаунт',
-                    style: PlantText.display(size: 26),
-                  ),
-                ),
+                FadeSlideIn(child: Text('Создать аккаунт', style: PlantText.display(size: 26))),
                 const SizedBox(height: 8),
                 FadeSlideIn(
                   index: 1,
                   child: Text(
                     'Имя, тег и пароль — остальное можно позже',
-                    style: PlantText.body(
-                      size: 14.5,
-                      color: PlantColors.inkSoft,
-                    ),
+                    style: PlantText.body(size: 14.5, color: PlantColors.inkSoft),
                   ),
                 ),
                 const SizedBox(height: 26),
@@ -127,11 +116,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       children: [
-                        PlantInput(
-                          hint: 'Имя',
-                          icon: Icons.person_outline_rounded,
-                          controller: _nameController,
-                        ),
+                        PlantInput(hint: 'Имя', icon: Icons.person_outline_rounded, controller: _nameController),
                         const SizedBox(height: 12),
                         PlantInput(
                           hint: 'Тег (a-z, 0-9)',

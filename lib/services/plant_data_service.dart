@@ -52,9 +52,7 @@ class PlantDataService extends ChangeNotifier {
       final userJson = prefs.getString(_userKey);
       if (userJson != null) {
         try {
-          service._currentUser = PlantUser.fromJson(
-            jsonDecode(userJson) as Map<String, dynamic>,
-          );
+          service._currentUser = PlantUser.fromJson(jsonDecode(userJson) as Map<String, dynamic>);
         } catch (_) {}
       }
     }
@@ -113,9 +111,7 @@ class PlantDataService extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
     try {
-      final fields = <String, String>{
-        if (hidePhone != null) 'hidePhone': hidePhone.toString(),
-      };
+      final fields = <String, String>{if (hidePhone != null) 'hidePhone': hidePhone.toString()};
       final json = await _api.postMultipart('/api/auth/profile', fields: fields, file: avatarFile, fileField: 'avatar');
       _currentUser = PlantUser.fromJson(json);
       await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
@@ -192,9 +188,13 @@ class PlantDataService extends ChangeNotifier {
       _userCache[user.id] = user;
     }
 
-    final messages = (json['messages'] as List? ?? [])
-        .map((m) => PlantMessage.fromJson(m as Map<String, dynamic>))
-        .toList();
+    final seen = <String>{};
+    final messages =
+        (json['messages'] as List? ?? [])
+            .map((m) => PlantMessage.fromJson(m as Map<String, dynamic>))
+            .where((m) => seen.add(m.id))
+            .toList()
+          ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
 
     return PlantChat(
       id: json['id'] as String,
@@ -302,31 +302,24 @@ class PlantDataService extends ChangeNotifier {
       if (fileName != null) 'fileName': fileName,
     };
 
-    final json = await _api.postMultipart(
-      '/api/chats/$chatId/messages',
-      fields: fields,
-      file: file,
-    );
+    final json = await _api.postMultipart('/api/chats/$chatId/messages', fields: fields, file: file);
 
     final message = PlantMessage.fromJson(json);
     final index = _chats.indexWhere((c) => c.id == chatId);
-    if (index >= 0) {
-      final chat = _chats[index];
-      _chats[index] = chat.copyWith(messages: [...chat.messages, message]);
-      notifyListeners();
-    } else {
+    if (index < 0) {
       await loadChatMessages(chatId);
+      return;
     }
+    final chat = _chats[index];
+    // Событие из сокета могло уже перечитать чат с сервера и принести это же
+    // сообщение — тогда второй раз его не добавляем.
+    if (chat.messages.any((m) => m.id == message.id)) return;
+    _chats[index] = chat.copyWith(messages: [...chat.messages, message]);
+    notifyListeners();
   }
 
-  Future<PlantChannel> createChannel({
-    required String name,
-    required String description,
-  }) async {
-    final json = await _api.postJson('/api/channels', {
-      'name': name,
-      'description': description,
-    });
+  Future<PlantChannel> createChannel({required String name, required String description}) async {
+    final json = await _api.postJson('/api/channels', {'name': name, 'description': description});
     final channel = PlantChannel.fromJson(json);
     _channels.insert(0, channel);
     notifyListeners();
@@ -363,35 +356,17 @@ class PlantDataService extends ChangeNotifier {
       if (fileName != null) 'fileName': fileName,
     };
 
-    await _api.postMultipart(
-      '/api/channels/$channelId/posts',
-      fields: fields,
-      file: file,
-    );
+    await _api.postMultipart('/api/channels/$channelId/posts', fields: fields, file: file);
     await refreshChannel(channelId);
   }
 
-  Future<void> toggleReaction({
-    required String channelId,
-    required String postId,
-    required String emoji,
-  }) async {
-    await _api.postJson(
-      '/api/channels/$channelId/posts/$postId/reactions',
-      {'emoji': emoji},
-    );
+  Future<void> toggleReaction({required String channelId, required String postId, required String emoji}) async {
+    await _api.postJson('/api/channels/$channelId/posts/$postId/reactions', {'emoji': emoji});
     await refreshChannel(channelId);
   }
 
-  Future<void> addComment({
-    required String channelId,
-    required String postId,
-    required String text,
-  }) async {
-    await _api.postJson(
-      '/api/channels/$channelId/posts/$postId/comments',
-      {'text': text},
-    );
+  Future<void> addComment({required String channelId, required String postId, required String text}) async {
+    await _api.postJson('/api/channels/$channelId/posts/$postId/comments', {'text': text});
     await refreshChannel(channelId);
   }
 
@@ -418,10 +393,7 @@ class PlantDataService extends ChangeNotifier {
   }
 
   Future<PlantChat> createGroupChat({required String name, required List<String> userIds}) async {
-    final json = await _api.postJson('/api/chats/group', {
-      'name': name.trim(),
-      'userIds': userIds,
-    });
+    final json = await _api.postJson('/api/chats/group', {'name': name.trim(), 'userIds': userIds});
     final chat = _chatFromApi(json);
     _chats.insert(0, chat);
     notifyListeners();
@@ -429,7 +401,12 @@ class PlantDataService extends ChangeNotifier {
   }
 
   Future<void> updateGroupChat(String chatId, {String? name, File? avatarFile}) async {
-    await _api.postMultipart('/api/chats/$chatId/settings', fields: {if (name != null) 'name': name}, file: avatarFile, fileField: 'avatar');
+    await _api.postMultipart(
+      '/api/chats/$chatId/settings',
+      fields: {if (name != null) 'name': name},
+      file: avatarFile,
+      fileField: 'avatar',
+    );
     await loadChatMessages(chatId);
   }
 
@@ -476,17 +453,10 @@ class PlantDataService extends ChangeNotifier {
   }
 
   /// Обновить название и/или описание канала.
-  Future<void> updateChannel(
-    String channelId, {
-    String? name,
-    String? description,
-  }) async {
+  Future<void> updateChannel(String channelId, {String? name, String? description}) async {
     await _api.postMultipart(
       '/api/channels/$channelId/settings',
-      fields: {
-        if (name != null) 'name': name,
-        if (description != null) 'description': description,
-      },
+      fields: {if (name != null) 'name': name, if (description != null) 'description': description},
     );
     await refreshChannel(channelId);
   }
@@ -526,9 +496,7 @@ class PlantDataService extends ChangeNotifier {
     final index = _chats.indexWhere((c) => c.id == chatId);
     if (index >= 0) {
       final chat = _chats[index];
-      _chats[index] = chat.copyWith(
-        messages: chat.messages.where((m) => m.id != messageId).toList(),
-      );
+      _chats[index] = chat.copyWith(messages: chat.messages.where((m) => m.id != messageId).toList());
       notifyListeners();
     }
   }
@@ -539,9 +507,7 @@ class PlantDataService extends ChangeNotifier {
     final index = _chats.indexWhere((c) => c.id == chatId);
     if (index >= 0) {
       final chat = _chats[index];
-      _chats[index] = chat.copyWith(
-        messages: chat.messages.map((m) => m.id == messageId ? updated : m).toList(),
-      );
+      _chats[index] = chat.copyWith(messages: chat.messages.map((m) => m.id == messageId ? updated : m).toList());
       notifyListeners();
     }
   }

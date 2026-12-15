@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -81,11 +79,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
     final text = _postController.text.trim();
     if (text.isEmpty) return;
     _postController.clear();
-    await _data.addChannelPost(
-      channelId: widget.channelId,
-      type: MessageType.text,
-      content: text,
-    );
+    await _data.addChannelPost(channelId: widget.channelId, type: MessageType.text, content: text);
   }
 
   Future<void> _postPhoto() async {
@@ -136,86 +130,10 @@ class _ChannelScreenState extends State<ChannelScreen> {
     }
   }
 
-  Future<void> _changeAvatar() async {
-    String? path;
-    try {
-      try {
-        final image = await _picker.pickImage(source: ImageSource.gallery);
-        path = image?.path;
-      } catch (_) {
-        // image_picker может не работать на некоторых платформах —
-        // используем file_picker как запасной вариант
-        final result = await FilePicker.platform.pickFiles(type: FileType.image);
-        path = result?.files.single.path;
-      }
-      if (path == null) return;
-      await _data.updateChannelAvatar(widget.channelId, File(path));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Аватар канала обновлён', style: GoogleFonts.nunito()),
-          backgroundColor: PlantColors.header,
-        ),
-      );
-    } catch (e) {
-      _showError(e);
-    }
-  }
-
-  Future<void> _addAdmin() async {
-    final queryController = TextEditingController();
-    var users = <dynamic>[];
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Добавить администратора'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: queryController,
-                  autofocus: true,
-                  decoration: const InputDecoration(hintText: 'Имя пользователя'),
-                  onChanged: (value) async {
-                    final found = await _data.searchUsers(value);
-                    if (context.mounted) setDialogState(() => users = found);
-                  },
-                ),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: users.length,
-                    itemBuilder: (_, index) {
-                      final user = users[index];
-                      return ListTile(
-                        title: Text('${user.nickname} @${user.tag}'),
-                        onTap: () async {
-                          await _data.addChannelAdmin(widget.channelId, user.id);
-                          if (dialogContext.mounted) Navigator.pop(dialogContext);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена'))],
-        ),
-      ),
-    );
-    queryController.dispose();
-  }
-
   Future<void> _openProfile() async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) => ChannelProfileScreen(channelId: widget.channelId),
-      ),
+      MaterialPageRoute<void>(builder: (_) => ChannelProfileScreen(channelId: widget.channelId)),
     );
     if (mounted) setState(() {});
   }
@@ -227,10 +145,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
         title: const Text('Выйти из канала?'),
         content: const Text('Вы отпишетесь от обновлений канала.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: PlantColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -246,85 +161,6 @@ class _ChannelScreenState extends State<ChannelScreen> {
     } catch (e) {
       _showError(e);
     }
-  }
-
-  Future<void> _deleteChannel() async {
-    // Подтверждение удаления канала
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Удалить канал?'),
-        content: const Text('Канал, его посты и подписчики будут удалены безвозвратно.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await _data.deleteChannel(widget.channelId);
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      _showError(e);
-    }
-  }
-
-  Future<void> _showChannelSettings() async {
-    await showPlantSheet<void>(
-      context,
-      isScrollControlled: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_isOwner)
-            PlantSheetAction(
-              icon: Icons.image_outlined,
-              label: 'Изменить аватар канала',
-              subtitle: 'Загрузить новое фото',
-              onTap: () async {
-                Navigator.pop(context);
-                await _changeAvatar();
-              },
-            ),
-          if (!_isOwner)
-            PlantSheetAction(
-              icon: Icons.logout_rounded,
-              label: 'Выйти из канала',
-              subtitle: 'Отписаться от обновлений',
-              onTap: () async {
-                Navigator.pop(context);
-                await _leaveChannel();
-              },
-            ),
-          if (_canModerate)
-            PlantSheetAction(
-              icon: Icons.delete_outline_rounded,
-              label: 'Удалить канал',
-              subtitle: 'Безвозвратно удалить канал',
-              danger: true,
-              onTap: () async {
-                Navigator.pop(context);
-                await _deleteChannel();
-              },
-            ),
-          if (_isOwner)
-            PlantSheetAction(
-              icon: Icons.admin_panel_settings_outlined,
-              label: 'Добавить администратора',
-              subtitle: 'Выдать права модератора',
-              onTap: () async {
-                Navigator.pop(context);
-                await _addAdmin();
-              },
-            ),
-        ],
-      ),
-    );
   }
 
   Future<void> _moderateComment(ChannelPost post, ChannelComment comment, String action) async {
@@ -351,9 +187,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
             if (currentPost == null) return const SizedBox.shrink();
 
             return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
               child: DraggableScrollableSheet(
                 expand: false,
                 initialChildSize: 0.6,
@@ -363,8 +197,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
                   return Container(
                     decoration: const BoxDecoration(
                       color: PlantColors.lime,
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(14)),
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
                     ),
                     child: Column(
                       children: [
@@ -377,10 +210,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
                               ? Center(
                                   child: Text(
                                     'Пока нет комментариев',
-                                    style: PlantText.body(
-                                      color: PlantColors.muted,
-                                      weight: FontWeight.w700,
-                                    ),
+                                    style: PlantText.body(color: PlantColors.muted, weight: FontWeight.w700),
                                   ),
                                 )
                               : ListView.builder(
@@ -404,16 +234,16 @@ class _ChannelScreenState extends State<ChannelScreen> {
                                               Expanded(
                                                 child: Text(
                                                   c.userName,
-                                                  style: PlantText.title(
-                                                    size: 14.5,
-                                                    color: PlantColors.accentDeep,
-                                                  ),
+                                                  style: PlantText.title(size: 14.5, color: PlantColors.accentDeep),
                                                 ),
                                               ),
                                               if (_canModerate && c.userId != _data.currentUserId)
                                                 PopupMenuButton<String>(
-                                                  icon: const Icon(Icons.more_vert_rounded,
-                                                      size: 18, color: PlantColors.muted),
+                                                  icon: const Icon(
+                                                    Icons.more_vert_rounded,
+                                                    size: 18,
+                                                    color: PlantColors.muted,
+                                                  ),
                                                   onSelected: (action) async {
                                                     await _moderateComment(currentPost, c, action);
                                                     setModalState(() {});
@@ -426,10 +256,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text(
-                                            c.text,
-                                            style: PlantText.body(size: 14.5),
-                                          ),
+                                          Text(c.text, style: PlantText.body(size: 14.5)),
                                         ],
                                       ),
                                     );
@@ -454,10 +281,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
                                       style: PlantText.body(size: 15, weight: FontWeight.w400),
                                       decoration: InputDecoration(
                                         hintText: 'Комментарий...',
-                                        hintStyle: PlantText.body(
-                                          size: 15,
-                                          color: PlantColors.muted,
-                                        ),
+                                        hintStyle: PlantText.body(size: 15, color: PlantColors.muted),
                                         isDense: true,
                                         contentPadding: const EdgeInsets.symmetric(vertical: 13),
                                         border: InputBorder.none,
@@ -512,9 +336,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        shape: const Border(
-          bottom: BorderSide(color: PlantColors.divider, width: 1),
-        ),
+        shape: const Border(bottom: BorderSide(color: PlantColors.divider, width: 1)),
         titleSpacing: 0,
         title: InkWell(
           onTap: _openProfile,
@@ -532,8 +354,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
                       Text(channel.name, style: PlantText.header(size: 16)),
                       Text(
                         '${channel.subscriberIds.length} подписчиков',
-                        style: PlantText.caption(
-                            size: 12, color: PlantColors.muted),
+                        style: PlantText.caption(size: 12, color: PlantColors.muted),
                       ),
                     ],
                   ),
@@ -553,11 +374,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
           if (!_isSubscribed)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: PlantPillButton(
-                label: 'Подписаться',
-                icon: Icons.add_rounded,
-                onPressed: _subscribe,
-              ),
+              child: PlantPillButton(label: 'Подписаться', icon: Icons.add_rounded, onPressed: _subscribe),
             ),
           const SizedBox(width: 6),
         ],
@@ -568,12 +385,7 @@ class _ChannelScreenState extends State<ChannelScreen> {
           children: [
             if (channel.description.isNotEmpty)
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  kToolbarHeight + MediaQuery.paddingOf(context).top + 12,
-                  12,
-                  0,
-                ),
+                padding: EdgeInsets.fromLTRB(12, kToolbarHeight + MediaQuery.paddingOf(context).top + 12, 12, 0),
                 child: PlantGlass(
                   width: double.infinity,
                   radius: 12,
@@ -582,29 +394,19 @@ class _ChannelScreenState extends State<ChannelScreen> {
                     children: [
                       PlantAvatar.forChannel(channel, radius: 22),
                       const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          channel.description,
-                          style: PlantText.body(size: 14.5, height: 1.35),
-                        ),
-                      ),
+                      Expanded(child: Text(channel.description, style: PlantText.body(size: 14.5, height: 1.35))),
                     ],
                   ),
                 ),
               )
             else
-              SizedBox(
-                height: kToolbarHeight + MediaQuery.paddingOf(context).top + 6,
-              ),
+              SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top + 6),
             Expanded(
               child: channel.posts.isEmpty
                   ? Center(
                       child: Text(
                         _isOwner ? 'Опубликуйте первый пост' : 'Пока нет постов',
-                        style: PlantText.body(
-                          color: PlantColors.muted,
-                          weight: FontWeight.w700,
-                        ),
+                        style: PlantText.body(color: PlantColors.muted, weight: FontWeight.w700),
                       ),
                     )
                   : ListView.builder(
@@ -615,11 +417,8 @@ class _ChannelScreenState extends State<ChannelScreen> {
                         return _ChannelPostCard(
                           post: post,
                           currentUserId: _data.currentUserId!,
-                          onReact: (emoji) => _data.toggleReaction(
-                            channelId: widget.channelId,
-                            postId: post.id,
-                            emoji: emoji,
-                          ),
+                          onReact: (emoji) =>
+                              _data.toggleReaction(channelId: widget.channelId, postId: post.id, emoji: emoji),
                           onComments: () => _showComments(post),
                         );
                       },
@@ -663,11 +462,7 @@ class _ChannelPostCard extends StatelessWidget {
         children: [
           _PostContent(post: post),
           const SizedBox(height: 12),
-          ReactionBar(
-            reactions: post.reactions,
-            currentUserId: currentUserId,
-            onReact: onReact,
-          ),
+          ReactionBar(reactions: post.reactions, currentUserId: currentUserId, onReact: onReact),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -679,25 +474,18 @@ class _ChannelPostCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
-                        const Icon(Icons.chat_bubble_outline_rounded,
-                            size: 18, color: PlantColors.accentDeep),
+                        const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: PlantColors.accentDeep),
                         const SizedBox(width: 6),
                         Text(
                           '${post.comments.length} комментариев',
-                          style: PlantText.caption(
-                            size: 13.5,
-                            color: PlantColors.accentDeep,
-                          ),
+                          style: PlantText.caption(size: 13.5, color: PlantColors.accentDeep),
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-              Text(
-                PlantDataService.formatTime(post.sentAt),
-                style: PlantText.micro(size: 11),
-              ),
+              Text(PlantDataService.formatTime(post.sentAt), style: PlantText.micro(size: 11)),
             ],
           ),
         ],
@@ -721,11 +509,7 @@ class _SendButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
-        child: const SizedBox(
-          width: 46,
-          height: 46,
-          child: Icon(Icons.send_rounded, color: Colors.white, size: 20),
-        ),
+        child: const SizedBox(width: 46, height: 46, child: Icon(Icons.send_rounded, color: Colors.white, size: 20)),
       ),
     );
   }
@@ -740,13 +524,9 @@ class _PostContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (post.type) {
       MessageType.text => Text(
-          post.content,
-          style: GoogleFonts.nunito(
-            fontSize: 15,
-            color: PlantColors.darkGreen,
-            height: 1.35,
-          ),
-        ),
+        post.content,
+        style: GoogleFonts.nunito(fontSize: 15, color: PlantColors.darkGreen, height: 1.35),
+      ),
       MessageType.photo => _ChannelPhoto(path: post.content),
       MessageType.videoCircle => VideoCircleBubble(path: post.content),
       MessageType.file => _ChannelFile(fileName: post.fileName ?? 'Файл', fileUrl: post.content),
@@ -759,8 +539,7 @@ class _ChannelPhoto extends StatelessWidget {
 
   final String path;
 
-  bool get _isNetwork =>
-      path.startsWith('http://') || path.startsWith('https://');
+  bool get _isNetwork => path.startsWith('http://') || path.startsWith('https://');
   bool get _isDataUrl => path.startsWith('data:');
 
   void _openImage(BuildContext context) {
@@ -825,10 +604,7 @@ class _ChannelFile extends StatelessWidget {
       onTap: _openFile,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: PlantColors.listTile,
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: BoxDecoration(color: PlantColors.listTile, borderRadius: BorderRadius.circular(12)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -837,11 +613,7 @@ class _ChannelFile extends StatelessWidget {
             Flexible(
               child: Text(
                 fileName,
-                style: GoogleFonts.nunito(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: PlantColors.darkGreen,
-                ),
+                style: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w700, color: PlantColors.darkGreen),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -880,8 +652,7 @@ class _OwnerPostBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.add_circle_outline_rounded,
-                color: PlantColors.accent),
+            icon: const Icon(Icons.add_circle_outline_rounded, color: PlantColors.accent),
             color: PlantColors.lime,
             onSelected: (v) {
               switch (v) {
@@ -900,24 +671,16 @@ class _OwnerPostBar extends StatelessWidget {
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: PlantColors.limeLight,
-                borderRadius: BorderRadius.circular(20),
-              ),
+              decoration: BoxDecoration(color: PlantColors.limeLight, borderRadius: BorderRadius.circular(20)),
               child: TextField(
                 controller: controller,
                 cursorColor: PlantColors.accentDeep,
                 style: PlantText.body(size: 15, weight: FontWeight.w400),
                 decoration: InputDecoration(
                   hintText: 'Новый пост...',
-                  hintStyle: PlantText.body(
-                    size: 15,
-                    color: PlantColors.muted,
-                    weight: FontWeight.w400,
-                  ),
+                  hintStyle: PlantText.body(size: 15, color: PlantColors.muted, weight: FontWeight.w400),
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
