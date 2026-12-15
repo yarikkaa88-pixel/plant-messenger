@@ -57,6 +57,13 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   `PlantRankChip` рядом с ником, баннер уведомления в `home_screen.dart`, блокирующее окно обновления.
   Версия клиента — `lib/config/app_version.dart`, её сравнивают с `minVersion` из панели.
 
+## Сборки в CI
+- `.github/workflows/build_android.yml` — release-APK на ubuntu (артефакт `plant-apk`, 30 дней).
+- `.github/workflows/build_ipa.yml` — unsigned IPA на macOS (артефакт `plant-ipa`).
+- Оба запускаются пушем в `main`/`deploy`; в коммитах только с документацией
+  ставьте `[skip ci]`, иначе каждый пуш тратит macOS-минуты.
+- Готовые артефакты забираются в GitHub Releases, а не в базу: см. ниже.
+
 ## Где хранятся сборки
 - Крупные файлы в базе не держим: APK лежит в GitHub Releases
   (`v1.0.0-android`, asset `plant-1.0.0.apk`), а `app_releases.storage = 'url'`
