@@ -1,0 +1,35 @@
+# PLANT — заметки по проекту
+
+## Продакшн-инфраструктура
+- **API (Render, Docker):** https://plant-api-n9p4.onrender.com — сервис `plant-api`, id `srv-dcgin8uc6qcc73f2d5sg`, план free, регион Frankfurt, ветка `deploy`.
+- **БД (Neon):** `ep-super-credit-bhmtw0zd.c-10.eu-central-1.aws.neon.tech/neondb` — прямое подключение, без `-pooler` и `channel_binding`.
+- Миграции применяются в `CMD` Dockerfile: `prisma migrate deploy && node server.js`.
+- Дашборд: https://dashboard.render.com/web/srv-dcgin8uc6qcc73f2d5sg
+
+## Особенности Render free
+- Инстанс засыпает после ~15 минут без запросов: первый запрос после сна отвечает 30–60 с.
+- Автодеплой по пушу не работает (GitHub App к Render не подключён). Деплой вручную:
+  `POST https://api.render.com/v1/services/srv-dcgin8uc6qcc73f2d5sg/deploys -d '{"clearCache":"do_not_clear"}'`
+  либо кнопкой Manual Deploy в дашборде.
+
+## Сборка Flutter
+```bash
+# Web
+flutter build web --release --dart-define=API_URL=https://plant-api-n9p4.onrender.com
+
+# Android (нужны JDK 21 и Android SDK с platform 36)
+flutter build apk --release --dart-define=API_URL=https://plant-api-n9p4.onrender.com
+```
+Адрес по умолчанию (без `--dart-define`) задан в `lib/config/api_config.dart` → `_hardcodedUrl`.
+
+## Android toolchain
+- Flutter 3.50 требует Gradle ≥ 9.3.1 и AGP ≥ 9.1.1; в проекте Gradle 9.9.4 и AGP 9.5.3.
+- `compileSdk = 36` в `app/build.gradle.kts`; для плагинов он принудительно поднимается в корневом `build.gradle.kts` (блок `subprojects { afterEvaluate ... }`), иначе `file_picker` тянет API 34.
+- `jvmTarget` задаётся через `kotlin { compilerOptions { ... } }` — старый `kotlinOptions` в Kotlin 2.2 ломает сборку.
+- Release-сборка подписана debug-ключом (`signingConfig = signingConfigs.getByName("debug")`).
+
+## Проверка API
+```bash
+API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
+```
+Покрывает: Socket.IO handshake, логин, создание чата, отправку и чтение сообщения, поиск, каналы, список чатов.
