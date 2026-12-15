@@ -1,8 +1,8 @@
 /// Версия приложения. Держим её в коде, а не в pubspec, чтобы клиент мог
 /// сравнить себя с минимальной версией из админ-панели без лишних плагинов.
 abstract final class AppVersion {
-  static const String current = '1.0.0';
-  static const int build = 1;
+  static const String current = '1.0.1';
+  static const int build = 2;
 
   /// Сравнение версий вида «1.2.10» > «1.2.9». Возвращает -1, 0 или 1.
   static int compare(String a, String b) {

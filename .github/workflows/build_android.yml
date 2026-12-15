@@ -1,0 +1,56 @@
+# Сборка release-APK для PLANT.
+#
+# APK подписан debug-ключом (см. android/app/build.gradle.kts) — этого достаточно
+# для установки вручную. Артефакт лежит 30 дней, оттуда его забирает админ-панель
+# или GitHub Releases.
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+      - deploy
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+  API_URL: https://plant-api-n9p4.onrender.com
+
+jobs:
+  build-apk:
+    name: Build PLANT APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release --dart-define=API_URL="$API_URL"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plant-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
