@@ -77,11 +77,12 @@ jobs:
           echo "SIGNED_BUILD=1" >> "$GITHUB_ENV"
 
       - name: Patch ExportOptions team ID
-        if: ${{ env.SIGNED_BUILD == '1' && secrets.APPLE_TEAM_ID != '' }}
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          /usr/libexec/PlistBuddy -c "Set :teamID $TEAM_ID" ios/ExportOptions.plist
+          if [ -n "${TEAM_ID:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :teamID $TEAM_ID" ios/ExportOptions.plist
+          fi
 
       - name: Build IPA (signed)
         if: ${{ env.SIGNED_BUILD == '1' }}
