@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -60,12 +61,17 @@ class PlantDataService extends ChangeNotifier {
 
     _instance = service;
 
-    // Быстрая проверка связи с сервером. Если сервер недоступен — это
-    // нормальная ситуация (пользователь может сам развернуть бэкенд), но
-    // приложение должно об этом сообщать понятно, а не требовать "Запустите бэкенд".
-    service._online = await api.checkHealth();
-    await prefs.setBool(_onlineKey, service._online);
-    _instance!.notifyListeners();
+    // Проверка связи идёт в фоне: на бесплатном хостинге первый ответ после
+    // простоя занимает до минуты, и запуск приложения не должен её ждать.
+    unawaited(service._refreshOnline());
+  }
+
+  Future<void> _refreshOnline() async {
+    final online = await _api.checkHealth();
+    if (online == _online) return;
+    _online = online;
+    await _prefs.setBool(_onlineKey, online);
+    notifyListeners();
   }
 
   PlantUser? _currentUser;
