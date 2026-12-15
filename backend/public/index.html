@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PLANT — скачать приложение</title>
+    <meta name="description" content="PLANT — спокойный мессенджер. Скачать актуальную версию для Android и iOS." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/site.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white'>🌿</text></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap">
+        <button class="logo" id="logo" type="button" aria-label="PLANT">
+          <span class="logo-mark" data-icon="leaf"></span>
+          <span>PLANT<small>messenger</small></span>
+        </button>
+        <nav>
+          <a href="#download">Скачать</a>
+          <a href="#versions">Версии</a>
+          <a href="#help">Помощь</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div id="banner-slot"></div>
+
+      <section class="hero" id="download">
+        <div class="hero-copy">
+          <h1>Мессенджер, который растёт спокойно</h1>
+          <p>
+            PLANT — переписка без лишнего шума: зелёный интерфейс, быстрые чаты, каналы и медиа,
+            которые действительно доходят. Скачай актуальную сборку и оставайся на связи.
+          </p>
+          <div class="chips" id="version-chips"></div>
+          <div class="card">
+            <div class="download">
+              <div class="dl-row">
+                <div class="icon" data-icon="android"></div>
+                <div class="meta">
+                  <strong>Android · APK</strong>
+                  <span id="android-meta">Загружаем данные о сборке…</span>
+                </div>
+                <a class="btn btn-primary" id="android-btn" href="/api/app/download/android" download>Скачать APK</a>
+              </div>
+              <div class="dl-row">
+                <div class="icon" data-icon="apple"></div>
+                <div class="meta">
+                  <strong>iOS · IPA</strong>
+                  <span id="ios-meta">Загружаем данные о сборке…</span>
+                </div>
+                <a class="btn btn-ghost" id="ios-btn" href="/api/app/download/ios" download>Скачать IPA</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card" id="whatsnew">
+          <h2>Что нового</h2>
+          <p class="hint" id="whatsnew-sub">Последняя сборка</p>
+          <div id="whatsnew-body" class="muted">Загрузка…</div>
+        </aside>
+      </section>
+
+      <section class="card" id="versions">
+        <h2>Все сборки</h2>
+        <p class="hint">Свежие версии сверху. Старые сборки остаются доступны.</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Платформа</th>
+                <th>Версия</th>
+                <th>Размер</th>
+                <th>Дата</th>
+                <th>Скачиваний</th>
+              </tr>
+            </thead>
+            <tbody id="versions-body">
+              <tr>
+                <td colspan="5" class="muted">Загрузка…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="sites" hidden>
+        <h2>Другие проекты</h2>
+        <p class="hint">Наши сайты и сервисы.</p>
+        <div id="sites-body" class="download"></div>
+      </section>
+
+      <section class="card" id="help">
+        <h2>Как установить</h2>
+        <p class="hint">Инструкции для обеих платформ.</p>
+        <div class="table-scroll">
+          <table>
+            <tbody>
+              <tr>
+                <th>Android</th>
+                <td>
+                  Скачай APK, открой файл и разреши установку из этого источника, если система спросит.
+                  Обновление ставится поверх старой версии — переписка сохранится.
+                </td>
+              </tr>
+              <tr>
+                <th>iOS</th>
+                <td>
+                  Скачай IPA и установи его через Sideloadly или AltStore со своим Apple ID.
+                  Подписанная сборка ставится сразу, неподписанную нужно переподписывать раз в 7 дней.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>© <span id="year">2026</span> PLANT</span>
+        <span class="muted">Сборки обновляются из админ-панели</span>
+      </div>
+    </footer>
+
+    <div class="modal" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+      <form class="modal-card" id="login-form" autocomplete="off">
+        <h3 id="login-title">Вход в панель</h3>
+        <p>Доступ только для администраторов PLANT.</p>
+        <label class="field">
+          <span>Логин</span>
+          <input type="text" id="login-name" name="login" required />
+        </label>
+        <label class="field">
+          <span>Пароль</span>
+          <input type="password" id="login-password" name="password" required />
+        </label>
+        <div class="error-text" id="login-error"></div>
+        <button class="btn btn-primary btn-block" type="submit" id="login-submit">Войти</button>
+      </form>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script src="/assets/icons.js"></script>
+    <script src="/assets/site.js"></script>
+  </body>
+</html>

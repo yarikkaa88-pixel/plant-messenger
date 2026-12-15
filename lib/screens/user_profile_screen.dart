@@ -6,6 +6,7 @@ import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/plant_avatar.dart';
+import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_background.dart';
 
 /// Профиль собеседника: информация о пользователе и блокировка.
@@ -131,7 +132,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           children: [
                             PlantAvatar.forUser(_user, radius: 46),
                             const SizedBox(height: 16),
-                            Text(_user.nickname, style: PlantText.title(size: 22)),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(child: Text(_user.nickname, style: PlantText.title(size: 22))),
+                                if (_user.rank != null) ...[
+                                  const SizedBox(width: 8),
+                                  PlantRankChip(_user.rank!),
+                                ],
+                              ],
+                            ),
                             const SizedBox(height: 3),
                             Text('@${_user.tag}', style: PlantText.caption(size: 14)),
                             const SizedBox(height: 8),

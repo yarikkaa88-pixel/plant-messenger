@@ -9,6 +9,7 @@ enum LoginResult {
   emptyFields,
   userNotFound,
   wrongPassword,
+  banned,
   networkError,
 }
 
@@ -107,6 +108,7 @@ class AuthService {
       return switch (e.code) {
         'user_not_found' => LoginResult.userNotFound,
         'wrong_password' => LoginResult.wrongPassword,
+        'banned' => LoginResult.banned,
         _ => LoginResult.networkError,
       };
     } catch (_) {

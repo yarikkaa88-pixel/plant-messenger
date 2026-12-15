@@ -5,20 +5,24 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/plant_channel.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
 import '../models/plant_user.dart';
+import '../services/app_config_service.dart';
 import '../services/notification_service.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
+import '../widgets/plant_announcement.dart';
 import '../widgets/plant_avatar.dart';
 import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
 import '../widgets/plant_glass.dart';
+import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_search_field.dart';
 import 'channel_screen.dart';
 import 'chat_screen.dart';
@@ -48,6 +52,10 @@ class _HomeScreenState extends State<HomeScreen> {
   String _search = '';
   StreamSubscription<String>? _notificationSub;
 
+  /// Текст уведомления, которое пользователь закрыл крестиком. Если админ
+  /// напишет новое, баннер появится снова.
+  String? _dismissedAnnouncement;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +63,47 @@ class _HomeScreenState extends State<HomeScreen> {
     PlantDataService.instance.refreshAll();
     _searchController.addListener(_onSearchChanged);
     _notificationSub = NotificationService.instance.onOpenChat.listen(_openFromNotification);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForcedUpdate());
+  }
+
+  /// Обязательное обновление: блокирующее окно со ссылкой на страницу загрузки.
+  Future<void> _checkForcedUpdate() async {
+    if (!mounted) return;
+    if (!AppConfigService.instance.config.updateRequired) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: PlantColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text('Нужно обновить PLANT', style: PlantText.title(size: 19)),
+          content: Text(
+            'Доступна версия ${AppConfigService.instance.config.latestVersion ?? AppConfigService.instance.config.minVersion}. '
+            'Без обновления приложение работать не будет.',
+            style: PlantText.body(size: 14.5, color: PlantColors.inkSoft),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await AppConfigService.instance.load();
+                if (!dialogContext.mounted) return;
+                if (!AppConfigService.instance.config.updateRequired) {
+                  Navigator.of(dialogContext).pop();
+                }
+              },
+              child: Text('Проверить снова', style: PlantText.caption(size: 13.5)),
+            ),
+            FilledButton(
+              onPressed: () => launchUrl(Uri.parse(AppConfigService.instance.downloadUrl)),
+              style: FilledButton.styleFrom(backgroundColor: PlantColors.brand),
+              child: Text('Скачать', style: PlantText.button(size: 14.5)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -94,6 +143,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onDataChanged() {
     setState(() {});
+  }
+
+  bool get _showAnnouncement {
+    final config = AppConfigService.instance.config;
+    return config.hasAnnouncement && config.announcement != _dismissedAnnouncement;
   }
 
   void _onSearchChanged() {
@@ -172,6 +226,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+              if (_showAnnouncement)
+                PlantAnnouncement(
+                  text: AppConfigService.instance.config.announcement,
+                  onClose: () => setState(
+                    () => _dismissedAnnouncement = AppConfigService.instance.config.announcement,
+                  ),
+                ),
               if (_tab != 3)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
@@ -371,6 +432,7 @@ class _ContactsList extends StatelessWidget {
             avatar: PlantAvatar.forUser(user, radius: 25),
             title: user.nickname,
             subtitle: '@${user.tag}',
+            badge: user.rank,
             trailing: PlantPillButton(
               label: 'Чат',
               icon: Icons.chat_bubble_rounded,
@@ -425,6 +487,7 @@ class _CallsList extends StatelessWidget {
                 : PlantAvatar.forUser(user, radius: 25),
             title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
             subtitle: isGroup ? 'Групповой чат' : '@${user?.tag ?? ''}',
+            badge: isGroup ? null : user?.rank,
             trailing: last == null
                 ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
                 : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
@@ -678,7 +741,16 @@ class _ProfileTabState extends State<_ProfileTab> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(current?.nickname ?? 'Пользователь', style: PlantText.title(size: 22)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Text(current?.nickname ?? 'Пользователь', style: PlantText.title(size: 22))),
+                    if (current?.rank != null) ...[
+                      const SizedBox(width: 8),
+                      PlantRankChip(current!.rank!),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 3),
                 Text('@${current?.tag ?? ''}', style: PlantText.caption(size: 14)),
                 const SizedBox(height: 8),
@@ -814,6 +886,7 @@ class _ChatsList extends StatelessWidget {
                 : PlantAvatar.forUser(user, radius: 27),
             title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? ''),
             subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
+            badge: isGroup ? null : user?.rank,
             trailing: last == null
                 ? null
                 : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),

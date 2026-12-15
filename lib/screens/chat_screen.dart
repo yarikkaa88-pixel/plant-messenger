@@ -15,6 +15,7 @@ import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/plant_avatar.dart';
+import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_background.dart';
 
 import '../widgets/plant_search_field.dart';
@@ -288,11 +289,21 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Чат'),
-                        style: PlantText.header(size: 16.5),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Чат'),
+                              style: PlantText.header(size: 16.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (!isGroup && user?.rank != null) ...[
+                            const SizedBox(width: 6),
+                            PlantRankChip(user!.rank!, compact: true),
+                          ],
+                        ],
                       ),
                       Text(
                         isGroup ? '${chat.participantIds.length} участников' : (user == null ? '' : '@${user.tag}'),

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/home_screen.dart';
+import 'screens/maintenance_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'services/app_config_service.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
 import 'services/plant_data_service.dart';
@@ -12,6 +14,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PlantDataService.init();
   await AuthService.init();
+  // Настройки админ-панели нужны до первого кадра: от них зависит, показывать
+  // ли экран обслуживания.
+  await AppConfigService.instance.load();
   // Firebase/уведомления поднимаем после сессии: если пользователь уже вошёл,
   // сразу привязываем FCM-токен к его аккаунту.
   await NotificationService.instance.init();
@@ -34,6 +39,28 @@ class PlantApp extends StatefulWidget {
   State<PlantApp> createState() => _PlantAppState();
 }
 
+/// Показывает экран обслуживания, когда приложение отключено из админ-панели,
+/// и обычный старт во всех остальных случаях.
+class _AppGate extends StatelessWidget {
+  const _AppGate({required this.isLoggedIn});
+
+  final bool isLoggedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppConfigService.instance,
+      builder: (context, _) {
+        final config = AppConfigService.instance.config;
+        if (config.maintenance) {
+          return MaintenanceScreen(message: config.maintenanceMessage);
+        }
+        return isLoggedIn ? const HomeScreen() : const WelcomeScreen();
+      },
+    );
+  }
+}
+
 class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
   @override
   void initState() {
@@ -52,6 +79,11 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
     // В фоне системное уведомление показывает сама FCM — локальное дублировать не надо.
     NotificationService.instance
         .setForeground(state == AppLifecycleState.resumed);
+    // Возвращаясь в приложение, перечитываем флаги админ-панели: обслуживание,
+    // обязательное обновление и уведомление могли поменяться.
+    if (state == AppLifecycleState.resumed) {
+      AppConfigService.instance.load();
+    }
   }
 
   @override
@@ -65,7 +97,7 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
       themeAnimationDuration: const Duration(milliseconds: 220),
-      home: isLoggedIn ? const HomeScreen() : const WelcomeScreen(),
+      home: _AppGate(isLoggedIn: isLoggedIn),
       builder: (context, child) {
         final width = MediaQuery.sizeOf(context).width;
         if (width <= 560) return child!;

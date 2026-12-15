@@ -23,6 +23,8 @@ const {
   normalizePhone,
 } = require('./db');
 const { saveToken, removeToken, sendMessagePush, sendChannelPostPush } = require('./push');
+const { createAdminRouter, seedAdmin } = require('./admin');
+const { createAppSiteRouter } = require('./app_site');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -60,17 +62,43 @@ const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
     })
   : null;
 
-function authMiddleware(req, res, next) {
+/// Бан выставляется из админ-панели, а токен у пользователя остаётся живым,
+/// поэтому статус проверяем на каждом запросе — с кэшем на 10 секунд, чтобы
+/// не ходить в базу чаще, чем нужно.
+const banCache = new Map();
+
+async function isBanned(userId) {
+  const cached = banCache.get(userId);
+  if (cached && Date.now() - cached.at < 10_000) return cached.banned;
+  const [row] = await db.$queryRawUnsafe('SELECT is_banned AS banned FROM users WHERE id = $1', userId);
+  const banned = Boolean(row?.banned);
+  banCache.set(userId, { banned, at: Date.now() });
+  if (banCache.size > 5000) banCache.clear();
+  return banned;
+}
+
+function banCacheDrop(userId) {
+  banCache.delete(userId);
+}
+
+async function authMiddleware(req, res, next) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Требуется авторизация' });
   }
   try {
     req.user = jwt.verify(header.slice(7), JWT_SECRET);
-    next();
   } catch {
-    res.status(401).json({ error: 'Недействительный токен' });
+    return res.status(401).json({ error: 'Недействительный токен' });
   }
+  try {
+    if (await isBanned(req.user.userId)) {
+      return res.status(403).json({ error: 'banned', message: 'Аккаунт заблокирован' });
+    }
+  } catch (err) {
+    console.error('ban check failed:', err.message);
+  }
+  next();
 }
 
 /// Создать тестовых пользователей при старте.
@@ -246,6 +274,14 @@ app.use('/api/auth', authLimiter);
 app.use('/api/chats/:id/messages', messageLimiter);
 app.use('/api/channels/:id/posts', messageLimiter);
 
+// Сайт со сборками и админ-панель живут на том же домене, что и API.
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+app.use('/api/app', createAppSiteRouter({ db, supabase, supabaseBucket: SUPABASE_BUCKET }));
+app.use(
+  '/api/admin',
+  createAdminRouter({ db, supabase, supabaseBucket: SUPABASE_BUCKET, jwtSecret: JWT_SECRET })
+);
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!token) return next(new Error('unauthorized'));
@@ -300,6 +336,7 @@ app.post('/api/auth/login', async (req, res) => {
   const row = await db.user.findUnique({ where: { tag: tag.trim() } });
   if (!row) return res.status(401).json({ error: 'user_not_found' });
   if (!bcrypt.compareSync(password, row.passwordHash)) return res.status(401).json({ error: 'wrong_password' });
+  if (row.isBanned) return res.status(403).json({ error: 'banned', message: row.banReason || 'Аккаунт заблокирован' });
   const token = jwt.sign({ userId: row.id }, JWT_SECRET, { expiresIn: '30d' });
   res.json({ token, user: userToJson(row) });
 });
@@ -1043,8 +1080,64 @@ async function start() {
     await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_path" TEXT');
     await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "hide_phone" BOOLEAN NOT NULL DEFAULT false');
     await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "coins" INTEGER NOT NULL DEFAULT 0');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "rank" TEXT');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_banned" BOOLEAN NOT NULL DEFAULT false');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "ban_reason" TEXT');
+    await db.$executeRawUnsafe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "banned_at" TIMESTAMP(3)');
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "admin_users" (
+      "id" TEXT NOT NULL,
+      "login" TEXT NOT NULL,
+      "password_hash" TEXT NOT NULL,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "admin_users_pkey" PRIMARY KEY ("id")
+    )`);
+    await db.$executeRawUnsafe('CREATE UNIQUE INDEX IF NOT EXISTS "admin_users_login_key" ON "admin_users"("login")');
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "admin_sessions" (
+      "token" TEXT NOT NULL,
+      "admin_id" TEXT NOT NULL,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "expires_at" TIMESTAMP(3) NOT NULL,
+      CONSTRAINT "admin_sessions_pkey" PRIMARY KEY ("token")
+    )`);
+    await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "admin_sessions_admin_id_idx" ON "admin_sessions"("admin_id")');
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "app_releases" (
+      "id" TEXT NOT NULL,
+      "platform" TEXT NOT NULL,
+      "version" TEXT NOT NULL,
+      "build" INTEGER NOT NULL DEFAULT 1,
+      "file_name" TEXT NOT NULL,
+      "mime_type" TEXT NOT NULL,
+      "size_bytes" INTEGER NOT NULL,
+      "notes" TEXT NOT NULL DEFAULT '',
+      "storage" TEXT NOT NULL DEFAULT 'db',
+      "data" TEXT,
+      "url" TEXT,
+      "is_latest" BOOLEAN NOT NULL DEFAULT true,
+      "downloads" INTEGER NOT NULL DEFAULT 0,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "app_releases_pkey" PRIMARY KEY ("id")
+    )`);
+    await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "app_releases_platform_is_latest_idx" ON "app_releases"("platform","is_latest")');
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "app_settings" (
+      "key" TEXT NOT NULL,
+      "value" TEXT NOT NULL,
+      CONSTRAINT "app_settings_pkey" PRIMARY KEY ("key")
+    )`);
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "site_entries" (
+      "id" TEXT NOT NULL,
+      "name" TEXT NOT NULL,
+      "url" TEXT NOT NULL,
+      "description" TEXT NOT NULL DEFAULT '',
+      "enabled" BOOLEAN NOT NULL DEFAULT true,
+      "sort_order" INTEGER NOT NULL DEFAULT 0,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "site_entries_pkey" PRIMARY KEY ("id")
+    )`);
     console.log('Schema updated');
-  } catch (_) {}
+  } catch (err) {
+    console.error('Schema update failed:', err.message);
+  }
+  await seedAdmin(db).catch((err) => console.error('Admin seed failed:', err.message));
   // Сначала создаём бота (его не удаляем)
   await seedDemoUsers();
   server.listen(PORT, '0.0.0.0', () => {

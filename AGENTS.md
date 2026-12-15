@@ -42,3 +42,17 @@ flutter build apk --release --dart-define=API_URL=https://plant-api-n9p4.onrende
 API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
 ```
 Покрывает: Socket.IO handshake, логин, создание чата, отправку и чтение сообщения, поиск, каналы, список чатов.
+
+## Сайт загрузки и админ-панель
+- Сайт живёт в `backend/public` и раздаётся тем же Express (`express.static`), адреса: `/` (скачивание), `/admin` (панель).
+- Вход в панель скрыт: три клика по логотипу на главной → модалка логина.
+- Админ хранится отдельно от пользователей мессенджера: таблицы `admin_users`, `admin_sessions` (cookie-сессия `plant_admin`).
+  При первом старте создаётся `mryonk` / `236345` (`seedAdmin` в `backend/admin.js`) — сменить пароль можно в `admin_users.password_hash`.
+- API: `/api/admin/login|logout|stats|users|users/:id/ban|coins|rank|config|sites|releases`,
+  публично — `/api/app/config`, `/api/app/releases`, `/api/app/download/:platform`.
+- Настройки и сборки: `app_settings` (ключи в `backend/app_settings.js`), `app_releases` (файл в base64 в поле `data`), `site_entries`.
+  Списки всегда читаются через `RELEASE_FIELDS` — без `data`, иначе `/api/app/config` тянет десятки мегабайт.
+- Схема создаётся идемпотентно в `start()` (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`) — Prisma-миграции для этих таблиц не заведены.
+- Клиент: `lib/services/app_config_service.dart` (кэш настроек), `lib/screens/maintenance_screen.dart`,
+  `PlantRankChip` рядом с ником, баннер уведомления в `home_screen.dart`, блокирующее окно обновления.
+  Версия клиента — `lib/config/app_version.dart`, её сравнивают с `minVersion` из панели.

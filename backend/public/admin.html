@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PLANT — админ-панель</title>
+    <meta name="robots" content="noindex" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/site.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white'>🌿</text></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap">
+        <a class="logo" href="/">
+          <span class="logo-mark" data-icon="leaf"></span>
+          <span>PLANT<small>админ-панель</small></span>
+        </a>
+        <nav>
+          <span class="chip muted" id="admin-name" hidden></span>
+          <a href="#" id="logout" hidden>Выйти</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="card" id="login-card">
+        <h2>Вход в панель</h2>
+        <p class="hint">Доступ только для администраторов PLANT.</p>
+        <form id="login-form" autocomplete="off" style="max-width: 360px">
+          <label class="field">
+            <span>Логин</span>
+            <input type="text" id="login-name" required />
+          </label>
+          <label class="field">
+            <span>Пароль</span>
+            <input type="password" id="login-password" required />
+          </label>
+          <div class="error-text" id="login-error"></div>
+          <button class="btn btn-primary" type="submit" id="login-submit">Войти</button>
+        </form>
+      </section>
+
+      <div class="admin-shell" id="panel" hidden>
+        <aside class="side">
+          <button data-tab="stats" class="active"><span data-icon="chart"></span> Статистика</button>
+          <button data-tab="users"><span data-icon="users"></span> Пользователи</button>
+          <button data-tab="app"><span data-icon="gear"></span> Приложение и сайты</button>
+          <button data-tab="files"><span data-icon="box"></span> Файлы приложения</button>
+        </aside>
+
+        <div>
+          <!-- Статистика -->
+          <section class="tab active" id="tab-stats">
+            <div class="card">
+              <h2>Общая картина</h2>
+              <p class="hint">Данные обновляются при каждом открытии вкладки.</p>
+              <div class="stats-grid" id="stats-grid">
+                <div class="stat"><b>—</b><span>Загрузка</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Новые пользователи за 7 дней</h2>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr><th>День</th><th>Регистраций</th></tr>
+                  </thead>
+                  <tbody id="stats-days">
+                    <tr><td colspan="2" class="muted">Загрузка…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Топ по PlantCoin</h2>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr><th>Ник</th><th>Монеты</th></tr>
+                  </thead>
+                  <tbody id="stats-coins">
+                    <tr><td colspan="2" class="muted">Загрузка…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Пользователи -->
+          <section class="tab" id="tab-users">
+            <div class="card">
+              <h2>Пользователи</h2>
+              <p class="hint">Поиск по нику, тегу или телефону. Действия применяются сразу.</p>
+              <div style="display: flex; gap: 10px; margin-bottom: 16px">
+                <input type="text" id="user-query" placeholder="Поиск: ник, @тег, телефон" />
+                <button class="btn btn-primary btn-sm" id="user-search">Найти</button>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Пользователь</th>
+                      <th>Монеты</th>
+                      <th>Статус</th>
+                      <th>Действия</th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-body">
+                    <tr><td colspan="4" class="muted">Загрузка…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div style="display: flex; gap: 10px; align-items: center; margin-top: 14px">
+                <button class="btn btn-ghost btn-sm" id="users-prev">← Назад</button>
+                <span class="muted" id="users-page">Страница 1</span>
+                <button class="btn btn-ghost btn-sm" id="users-next">Вперёд →</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Приложение и сайты -->
+          <section class="tab" id="tab-app">
+            <div class="card">
+              <h2>Приложение</h2>
+              <p class="hint">Обслуживание, обязательное обновление и общее уведомление.</p>
+              <div class="switch">
+                <div class="text">
+                  <strong>Отключить приложение</strong>
+                  <span>Пользователи увидят экран «идут работы» и не смогут войти.</span>
+                </div>
+                <button class="toggle" id="toggle-maintenance" aria-pressed="false" type="button"></button>
+              </div>
+              <div class="switch">
+                <div class="text">
+                  <strong>Обязательное обновление</strong>
+                  <span>Старые версии получат блокирующее окно со ссылкой на скачивание.</span>
+                </div>
+                <button class="toggle" id="toggle-force" aria-pressed="false" type="button"></button>
+              </div>
+              <div class="switch">
+                <div class="text">
+                  <strong>Общее уведомление</strong>
+                  <span>Баннер в шапке чатов у всех пользователей.</span>
+                </div>
+                <button class="toggle" id="toggle-announcement" aria-pressed="false" type="button"></button>
+              </div>
+
+              <div style="margin-top: 16px">
+                <label class="field">
+                  <span>Текст на экране обслуживания</span>
+                  <textarea id="maintenance-message"></textarea>
+                </label>
+                <label class="field">
+                  <span>Текст общего уведомления</span>
+                  <textarea id="announcement-text"></textarea>
+                </label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+                  <label class="field">
+                    <span>Минимальная версия Android</span>
+                    <input type="text" id="min-android" placeholder="1.0.0" />
+                  </label>
+                  <label class="field">
+                    <span>Минимальная версия iOS</span>
+                    <input type="text" id="min-ios" placeholder="1.0.0" />
+                  </label>
+                </div>
+                <button class="btn btn-primary" id="save-config">Сохранить настройки</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Сайты</h2>
+              <p class="hint">Ссылки показываются на странице загрузки. Выключенные скрыты.</p>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr><th>Название</th><th>Адрес</th><th>Статус</th><th></th></tr>
+                  </thead>
+                  <tbody id="sites-body">
+                    <tr><td colspan="4" class="muted">Загрузка…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px">
+                <label class="field">
+                  <span>Название</span>
+                  <input type="text" id="site-name" placeholder="PLANT Web" />
+                </label>
+                <label class="field">
+                  <span>Адрес</span>
+                  <input type="url" id="site-url" placeholder="https://example.com" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Описание</span>
+                <input type="text" id="site-description" placeholder="Короткая подпись" />
+              </label>
+              <button class="btn btn-ghost" id="add-site">Добавить сайт</button>
+            </div>
+          </section>
+
+          <!-- Файлы -->
+          <section class="tab" id="tab-files">
+            <div class="card">
+              <h2>Загрузить сборку</h2>
+              <p class="hint">APK или IPA. Файл сразу становится актуальным для своей платформы.</p>
+              <form id="upload-form">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px">
+                  <label class="field">
+                    <span>Платформа</span>
+                    <select id="upload-platform">
+                      <option value="android">Android (APK)</option>
+                      <option value="ios">iOS (IPA)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Версия</span>
+                    <input type="text" id="upload-version" placeholder="1.0.0" required />
+                  </label>
+                  <label class="field">
+                    <span>Сборка</span>
+                    <input type="number" id="upload-build" value="1" min="1" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span>Файл</span>
+                  <input type="file" id="upload-file" accept=".apk,.ipa,application/vnd.android.package-archive" required />
+                </label>
+                <label class="field">
+                  <span>Что нового</span>
+                  <textarea id="upload-notes" placeholder="Коротко о изменениях"></textarea>
+                </label>
+                <div class="error-text" id="upload-error"></div>
+                <button class="btn btn-primary" type="submit" id="upload-submit">Загрузить</button>
+                <span class="muted" id="upload-progress"></span>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2>Загруженные сборки</h2>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr><th>Платформа</th><th>Версия</th><th>Размер</th><th>Скачиваний</th><th>Статус</th><th></th></tr>
+                  </thead>
+                  <tbody id="releases-body">
+                    <tr><td colspan="6" class="muted">Загрузка…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+    <script src="/assets/icons.js"></script>
+    <script src="/assets/admin.js"></script>
+  </body>
+</html>

@@ -58,6 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _errorMessage = 'Неверный логин или аккаунт не найден');
       case LoginResult.wrongPassword:
         setState(() => _errorMessage = 'Неверный пароль');
+      case LoginResult.banned:
+        setState(() => _errorMessage = 'Аккаунт заблокирован администратором');
       case LoginResult.networkError:
         setState(() => _errorMessage = 'Нет подключения к серверу');
     }

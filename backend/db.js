@@ -35,12 +35,14 @@ function userToJson(row) {
       : null,
     hidePhone,
     coins: row.coins || 0,
+    rank: row.rank || null,
+    isBanned: row.isBanned || false,
   };
 }
 
 async function getUserById(id) {
   const [user] = await db.$queryRawUnsafe(
-    'SELECT id, nickname, tag, phone, avatar_color AS "avatarColor", avatar_path AS "avatarPath", hide_phone AS "hidePhone", coins FROM users WHERE id = $1',
+    'SELECT id, nickname, tag, phone, avatar_color AS "avatarColor", avatar_path AS "avatarPath", hide_phone AS "hidePhone", coins, rank, is_banned AS "isBanned" FROM users WHERE id = $1',
     id
   );
   return userToJson(user || null);
