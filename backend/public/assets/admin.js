@@ -415,14 +415,16 @@ $('releases-body').addEventListener('click', async (event) => {
 $('upload-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const file = $('upload-file').files[0];
-  if (!file) return showToast('Выбери файл', true);
+  const link = $('upload-url').value.trim();
+  if (!file && !link) return showToast('Выбери файл или укажи ссылку', true);
 
   const form = new FormData();
   form.append('platform', $('upload-platform').value);
   form.append('version', $('upload-version').value.trim());
   form.append('build', $('upload-build').value || '1');
   form.append('notes', $('upload-notes').value);
-  form.append('file', file);
+  if (file) form.append('file', file);
+  if (!file && link) form.append('url', link);
 
   $('upload-submit').disabled = true;
   $('upload-error').textContent = '';
@@ -431,13 +433,14 @@ $('upload-form').addEventListener('submit', async (event) => {
     await api('/releases', { method: 'POST', body: form });
     $('upload-progress').textContent = '';
     $('upload-file').value = '';
+    $('upload-url').value = '';
     $('upload-notes').value = '';
     showToast('Сборка загружена');
     loadReleases();
   } catch (error) {
     $('upload-progress').textContent = '';
     $('upload-error').textContent =
-      error.message === 'empty_file' ? 'Файл не выбран' : 'Не удалось загрузить сборку';
+      error.message === 'empty_file' ? 'Нужен файл или ссылка' : 'Не удалось загрузить сборку';
   } finally {
     $('upload-submit').disabled = false;
   }

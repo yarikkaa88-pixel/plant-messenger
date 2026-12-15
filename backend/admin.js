@@ -76,6 +76,18 @@ async function createReleaseStorage({ supabase, supabaseBucket, file }) {
   return { storage: 'db', data: buffer.toString('base64'), url: null, sizeBytes: buffer.length };
 }
 
+/// Размер файла по внешней ссылке: нужен только для красивого текста на сайте,
+/// поэтому ошибки и таймауты не должны ломать загрузку.
+async function remoteSize(url) {
+  try {
+    const response = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    const size = Number(response.headers.get('content-length'));
+    return Number.isFinite(size) && size > 0 ? size : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret }) {
   const router = express.Router();
 
@@ -271,27 +283,34 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret }) {
   router.post('/releases', adminAuth, releaseUpload.single('file'), async (req, res) => {
     const platform = String(req.body?.platform || '').toLowerCase();
     const version = String(req.body?.version || '').trim();
+    const link = String(req.body?.url || '').trim();
     if (!PLATFORMS.has(platform)) return res.status(400).json({ error: 'bad_platform' });
     if (!version) return res.status(400).json({ error: 'empty_version' });
-    if (!req.file) return res.status(400).json({ error: 'empty_file' });
+    if (!req.file && !/^https?:\/\//i.test(link)) return res.status(400).json({ error: 'empty_file' });
 
     try {
-      const stored = await createReleaseStorage({ supabase, supabaseBucket, file: req.file });
+      // Без файла сборка живёт по внешней ссылке (GitHub Releases, CDN): так
+      // база не пухнет на десятки мегабайт и скачивание не упирается в Render.
+      const stored = req.file
+        ? await createReleaseStorage({ supabase, supabaseBucket, file: req.file })
+        : { storage: 'url', data: null, url: link, sizeBytes: await remoteSize(link) };
       await db.appRelease.updateMany({ where: { platform }, data: { isLatest: false } });
       const release = await db.appRelease.create({
         data: {
           platform,
           version,
           build: Math.max(1, Number(req.body?.build) || 1),
-          fileName: req.file.originalname || path.basename(req.file.path),
-          mimeType: req.file.mimetype || 'application/octet-stream',
+          fileName: req.file
+            ? req.file.originalname || path.basename(req.file.path)
+            : decodeURIComponent(link.split('/').pop() || `plant-${version}-${platform}`),
+          mimeType: req.file?.mimetype || (platform === 'ios' ? 'application/octet-stream' : 'application/vnd.android.package-archive'),
           notes: String(req.body?.notes || '').slice(0, 2000),
           ...stored,
         },
       });
       res.status(201).json({ release: releaseToJson(release) });
     } finally {
-      fs.promises.unlink(req.file.path).catch(() => {});
+      if (req.file) fs.promises.unlink(req.file.path).catch(() => {});
     }
   });
 

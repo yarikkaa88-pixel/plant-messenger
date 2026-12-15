@@ -56,3 +56,12 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
 - Клиент: `lib/services/app_config_service.dart` (кэш настроек), `lib/screens/maintenance_screen.dart`,
   `PlantRankChip` рядом с ником, баннер уведомления в `home_screen.dart`, блокирующее окно обновления.
   Версия клиента — `lib/config/app_version.dart`, её сравнивают с `minVersion` из панели.
+
+## Где хранятся сборки
+- Крупные файлы в базе не держим: APK лежит в GitHub Releases
+  (`v1.0.0-android`, asset `plant-1.0.0.apk`), а `app_releases.storage = 'url'`
+  и `url` указывает на него. `/api/app/download/:platform` отвечает 302 на ссылку.
+- Почему: Render free отдавал 73 МБ base64 из Neon дольше двух минут и обрывал
+  соединение; через GitHub Releases тот же файл скачивается за ~2.5 с.
+- В админке («Файлы приложения») можно либо загрузить файл, либо вставить ссылку —
+  ссылка предпочтительна, она не занимает место в Neon и не грузит инстанс.

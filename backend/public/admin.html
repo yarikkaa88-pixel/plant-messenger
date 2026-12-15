@@ -227,7 +227,12 @@
                 </div>
                 <label class="field">
                   <span>Файл</span>
-                  <input type="file" id="upload-file" accept=".apk,.ipa,application/vnd.android.package-archive" required />
+                  <input type="file" id="upload-file" accept=".apk,.ipa,application/vnd.android.package-archive" />
+                </label>
+                <label class="field">
+                  <span>Или ссылка на файл</span>
+                  <input type="url" id="upload-url" placeholder="https://github.com/…/plant.apk" />
+                  <span class="hint">Внешняя ссылка не занимает место в базе и скачивается быстрее. Заполни её, если файл уже лежит на GitHub Releases или CDN.</span>
                 </label>
                 <label class="field">
                   <span>Что нового</span>
