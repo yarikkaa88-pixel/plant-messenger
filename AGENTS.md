@@ -104,3 +104,12 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   сервер push не отправляет, но локальные уведомления продолжают работать.
 - Диагностика в админке: `GET /api/admin/push/status` (`configured`, `tokens`) и
   `POST /api/admin/push/test` с `{ "tag": "..." }` — карточка «Уведомления» в первой вкладке.
+
+## Сборки и публикация
+- CI (`.github/workflows/`) собирает `plant-apk` и `plant-ipa` на каждый пуш в `main`/`deploy`;
+  артефакты забираются через GitHub API по `actions/runs/:id/artifacts`.
+- Крупные файлы на сайт **не заливать в базу**: загрузка APK на 55 МБ через
+  `POST /api/admin/releases` роняет Render (OOM, 502). Правильный путь — залить файл
+  в GitHub Release и зарегистрировать сборку ссылкой: поле `url`, хранилище `url`,
+  `/api/app/download/:platform` отдаёт 302 на неё.
+- Версия живёт в двух местах: `pubspec.yaml` и `lib/config/app_version.dart` — менять вместе.
