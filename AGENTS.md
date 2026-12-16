@@ -113,3 +113,22 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   в GitHub Release и зарегистрировать сборку ссылкой: поле `url`, хранилище `url`,
   `/api/app/download/:platform` отдаёт 302 на неё.
 - Версия живёт в двух местах: `pubspec.yaml` и `lib/config/app_version.dart` — менять вместе.
+
+## Веб-версия и уведомления на iOS
+- `/m` — веб-мессенджер (PWA): `backend/public/m.html`, `assets/m.js`, `assets/m.css`,
+  `sw.js`, `manifest.webmanifest`, иконки в `public/icons/`.
+- Зачем: нативное push на iOS возможно только с платным Apple Developer Program.
+  Web Push работает на iOS 16.4+ для сайта, добавленного на экран «Домой».
+- Как включить на iPhone: Safari → «Поделиться» → «На экран Домой» → открыть
+  иконку PLANT → «Включить уведомления».
+- Сервер: `backend/web_push.js`. VAPID-ключи генерируются при первом обращении и
+  лежат в `app_settings` (`web_push_public_key`, `web_push_private_key`); можно
+  переопределить через env `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`.
+- Таблица `web_push_subscriptions` создаётся при старте (`ensureTable`), миграция не нужна.
+- Эндпоинты: `GET /api/push/web/key` (публичный), `POST|DELETE /api/push/web/subscribe` (auth).
+- Отправка идёт в `POST /api/chats/:id/messages` параллельно с FCM; подписки,
+  ответившие 404/410, удаляются.
+- Админка: `/api/admin/push/status` отдаёт `{configured, tokens, web:{subscriptions}}`,
+  `/api/admin/push/test` шлёт и FCM, и web push.
+- Локальная проверка без БД: мок-сервер статики + `/api/*` на порту 12000
+  (`python3` http.server), страница открывается через `https://work-1-<...>/m`.

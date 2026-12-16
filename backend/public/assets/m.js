@@ -92,9 +92,9 @@ function chatTitle(chat) {
 
 function previewOf(message) {
   if (!message) return 'Нет сообщений';
-  if (message.type === 'photo') return '📷 Фото';
-  if (message.type === 'videoCircle') return '⭕ Видеокружок';
-  if (message.type === 'file') return `📎 ${message.fileName || 'Файл'}`;
+  if (message.type === 'photo') return 'Фото';
+  if (message.type === 'videoCircle') return 'Видеокружок';
+  if (message.type === 'file') return `Файл: ${message.fileName || 'вложение'}`;
   return message.content || '';
 }
 
@@ -107,11 +107,12 @@ function showView(name) {
 }
 
 async function boot(attempt = 0) {
-  registerServiceWorker();
   if (!state.token) {
     showView('auth');
+    registerServiceWorker();
     return;
   }
+  registerServiceWorker();
   try {
     state.user = await api('/api/auth/me');
   } catch (error) {
@@ -257,10 +258,32 @@ async function logout() {
 // ── Уведомления ─────────────────────────────────────────────
 
 function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
-    console.warn('sw register failed', error);
-  });
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
+      console.warn('sw register failed', error);
+    });
+  } catch (error) {
+    console.warn('sw unavailable', error);
+  }
+}
+
+/// `navigator.serviceWorker.ready` не завершится, если регистрация не удалась,
+/// поэтому для проверки состояния берём только уже существующую регистрацию.
+async function currentRegistration() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    return await navigator.serviceWorker.getRegistration('/');
+  } catch (_) {
+    return null;
+  }
+}
+
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+  ]);
 }
 
 function renderNotifySlot() {
@@ -312,7 +335,12 @@ async function enableNotifications() {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.ready;
+    registerServiceWorker();
+    const registration = await withTimeout(
+      navigator.serviceWorker.ready,
+      10000,
+      'service worker не активировался'
+    );
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
       toast('Разрешение на уведомления не выдано');
@@ -345,8 +373,8 @@ async function enableNotifications() {
 
 async function disableNotifications() {
   try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
+    const registration = await currentRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
     if (subscription) {
       await api('/api/push/web/subscribe', {
         method: 'DELETE',
@@ -363,10 +391,10 @@ async function disableNotifications() {
 }
 
 async function detectSubscription() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  if (!('PushManager' in window)) return;
   try {
-    const registration = await navigator.serviceWorker.ready;
-    state.subscribed = Boolean(await registration.pushManager.getSubscription());
+    const registration = await currentRegistration();
+    state.subscribed = Boolean(registration && (await registration.pushManager.getSubscription()));
   } catch (_) {
     state.subscribed = false;
   }

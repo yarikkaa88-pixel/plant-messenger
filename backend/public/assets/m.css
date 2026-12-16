@@ -1,3 +1,7 @@
+[hidden] {
+  display: none !important;
+}
+
 body.m {
   display: flex;
   flex-direction: column;
@@ -59,6 +63,16 @@ body.m {
 .m-back {
   font-size: 24px;
   padding-bottom: 4px;
+}
+
+.m-icon-btn {
+  display: grid;
+  place-items: center;
+}
+
+.m-compose .btn {
+  display: grid;
+  place-items: center;
 }
 
 .m-icon-btn.active {
@@ -228,6 +242,7 @@ body.m {
 }
 
 .m-msg {
+  align-self: flex-start;
   max-width: 78%;
   padding: 8px 11px;
   border-radius: 14px;
