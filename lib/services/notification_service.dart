@@ -37,6 +37,7 @@ class NotificationService {
   bool _initialized = false;
   bool _fcmReady = false;
   bool _foreground = true;
+  bool _refreshBound = false;
   String? _activeChatId;
 
   /// Готовы ли push через Firebase (нужны ключи на сервере и в приложении).
@@ -179,7 +180,10 @@ class NotificationService {
       await _uploadToken(token);
 
       // Токен может обновиться (переустановка, восстановление и т.п.).
-      FirebaseMessaging.instance.onTokenRefresh.listen(_uploadToken);
+      if (!_refreshBound) {
+        _refreshBound = true;
+        FirebaseMessaging.instance.onTokenRefresh.listen(_uploadToken);
+      }
     } catch (e) {
       debugPrint('registerToken failed: $e');
     }

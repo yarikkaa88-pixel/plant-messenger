@@ -86,3 +86,21 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   соединение; через GitHub Releases тот же файл скачивается за ~2.5 с.
 - В админке («Файлы приложения») можно либо загрузить файл, либо вставить ссылку —
   ссылка предпочтительна, она не занимает место в Neon и не грузит инстанс.
+
+## Логотип и сплэш
+- Знак PLANT — зелёная планета с кольцом. В приложении его рисует
+  `PlanetMarkPainter` (`lib/widgets/plant_title.dart`), иконки платформ генерирует
+  `flutter_launcher_icons` из `app_icon.png` и `assets/icon/app_icon_foreground.png`
+  (фон адаптивной иконки `#0E7C4A`).
+- Сплэш Android — `drawable*/splash_logo.png` в `launch_background.xml`,
+  iOS — `Assets.xcassets/LaunchImage.imageset`. Исходники генерируются тем же скриптом, что и иконка.
+- Favicon сайта и знак в шапке (`data-icon="planet"` в `backend/public/assets/icons.js`) повторяют тот же знак.
+
+## Уведомления
+- Пока приложение запущено, уведомления приходят по сокету: `message:new` несёт
+  `senderName`, `preview`, `chatName`, и `NotificationService.attachRealtime()`
+  показывает локальное уведомление. Открытый чат (`setActiveChat`) не уведомляется.
+- Firebase нужен только для push при закрытом приложении. Без `FIREBASE_SERVICE_ACCOUNT`
+  сервер push не отправляет, но локальные уведомления продолжают работать.
+- Диагностика в админке: `GET /api/admin/push/status` (`configured`, `tokens`) и
+  `POST /api/admin/push/test` с `{ "tag": "..." }` — карточка «Уведомления» в первой вкладке.
