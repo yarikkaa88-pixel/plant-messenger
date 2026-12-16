@@ -49,16 +49,35 @@ class ApiClient {
   Future<Map<String, dynamic>> getJson(String path, {Map<String, String>? query}) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
     final uri = Uri.parse('$resolvedBaseUrl$path').replace(queryParameters: query);
-    final response = await _client.get(uri, headers: _headers);
-    return _parseObject(response);
+    return _parseObject(await _getWithWake(uri));
   }
 
   Future<List<dynamic>> getJsonList(String path, {Map<String, String>? query}) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
     final uri = Uri.parse('$resolvedBaseUrl$path').replace(queryParameters: query);
-    final response = await _client.get(uri, headers: _headers);
-    return _parseList(response);
+    return _parseList(await _getWithWake(uri));
   }
+
+  /// Бесплатный Render гасит контейнер после 15 минут простоя, и первый запрос
+  /// висит до минуты или сразу отдаёт 502. GET повторять безопасно, поэтому
+  /// дожидаемся пробуждения сервера и пробуем ещё раз.
+  Future<http.Response> _getWithWake(Uri uri) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 45));
+        if (attempt < 2 && _isColdStart(response.statusCode)) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        return response;
+      } catch (_) {
+        if (attempt >= 2) rethrow;
+        await checkHealth();
+      }
+    }
+  }
+
+  static bool _isColdStart(int status) => status == 502 || status == 503 || status == 504;
 
   Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
@@ -128,8 +147,7 @@ class ApiClient {
   }
 
   Map<String, dynamic> _parseObject(http.Response response) {
-    final body = response.body.isEmpty ? '{}' : response.body;
-    final decoded = jsonDecode(body);
+    final decoded = _decode(response);
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
@@ -145,8 +163,7 @@ class ApiClient {
   }
 
   List<dynamic> _parseList(http.Response response) {
-    final body = response.body.isEmpty ? '[]' : response.body;
-    final decoded = jsonDecode(body);
+    final decoded = _decode(response);
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
@@ -166,6 +183,20 @@ class ApiClient {
   void _notifyBanned(String? code, String? message) {
     if (code != 'banned' || message == null) return;
     onAccountBanned?.call(message);
+  }
+
+  /// Render на холодном старте отдаёт HTML от своего прокси, а не JSON:
+  /// такое тело не должно превращаться в FormatException у пользователя.
+  dynamic _decode(http.Response response) {
+    if (response.body.isEmpty) return <String, dynamic>{};
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      if (response.statusCode >= 400) {
+        throw ApiException('Сервер недоступен (${response.statusCode})', statusCode: response.statusCode);
+      }
+      throw ApiException('Неверный ответ сервера', statusCode: response.statusCode);
+    }
   }
 
   String _errorMessage(String? code, int status) {

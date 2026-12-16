@@ -1201,12 +1201,37 @@ app.use((err, _req, res, _next) => {
 
 const { execSync } = require('child_process');
 
+/// На бесплатном Render контейнер поднимается с нуля на каждый холодный старт,
+/// поэтому лишние секунды на запуск Prisma CLI видны пользователю. Если все
+/// миграции уже применены, запускать CLI незачем.
+async function migrationsUpToDate() {
+  const dir = path.join(__dirname, 'prisma', 'migrations');
+  const local = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const rows = await db.$queryRawUnsafe('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL');
+  const applied = rows.map((row) => row.migration_name).sort();
+  return local.length === applied.length && local.every((name, i) => name === applied[i]);
+}
+
 async function start() {
-  console.log('Running migrations...');
+  let needMigrations = true;
   try {
-    execSync(`npx prisma migrate deploy`, { stdio: 'inherit' });
-  } catch (err) {
-    console.error('Migration warning:', err.message);
+    needMigrations = !(await migrationsUpToDate());
+  } catch (_) {
+    // Таблицы миграций ещё нет — значит база пустая, пусть Prisma всё создаст.
+  }
+  if (needMigrations) {
+    console.log('Running migrations...');
+    try {
+      execSync(`npx prisma migrate deploy`, { stdio: 'inherit' });
+    } catch (err) {
+      console.error('Migration warning:', err.message);
+    }
+  } else {
+    console.log('Migrations already applied');
   }
   await initDb();
   try {
