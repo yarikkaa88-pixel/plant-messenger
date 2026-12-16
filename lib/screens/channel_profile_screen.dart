@@ -234,7 +234,6 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
                   controller: controller,
                   autofocus: true,
                   decoration: InputDecoration(hintText: 'Имя или @тег', helperText: hint),
-                  helperMaxLines: 3,
                   onChanged: (value) async {
                     if (value.trim().isEmpty) {
                       setDialogState(() => users = []);
@@ -308,7 +307,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
     final user = await _pickUser(
       title: widget.isGroup ? 'Добавить участника' : 'Добавить подписчика',
       excludeIds: {..._memberIds, _data.currentUserId ?? ''},
-      hint: widget.isGroup ? null : 'Добавить можно только тех, с кем уже есть переписка',
+      hint: widget.isGroup ? null : 'Только те, с кем уже есть переписка',
       source: widget.isGroup
           ? null
           : (query) async {
