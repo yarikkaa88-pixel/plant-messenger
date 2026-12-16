@@ -194,6 +194,10 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBann
     });
   });
 
+  router.get('/push/status', adminAuth, async (_req, res) => {
+    res.json(await pushStatus().catch(() => ({ configured: false, tokens: 0 })));
+  });
+
   /// Проверка push: отправляет уведомление на устройства пользователя с
   /// указанным тегом. Нужна, чтобы понять, доходят ли уведомления до телефона.
   router.post('/push/test', adminAuth, async (req, res) => {
