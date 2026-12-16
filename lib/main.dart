@@ -22,6 +22,9 @@ Future<void> main() async {
   // Firebase/уведомления поднимаем после сессии: если пользователь уже вошёл,
   // сразу привязываем FCM-токен к его аккаунту.
   await NotificationService.instance.init();
+  // Уведомления о сообщениях из сокета: работают и без Firebase, пока
+  // приложение запущено.
+  NotificationService.instance.attachRealtime();
   if (PlantDataService.instance.currentUser != null) {
     await NotificationService.instance.registerToken();
   }

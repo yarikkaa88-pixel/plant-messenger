@@ -10,6 +10,7 @@ import '../models/plant_message.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_user.dart';
 import '../services/plant_data_service.dart';
+import '../services/notification_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
@@ -43,6 +44,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     PlantDataService.instance.addListener(_refresh);
     RealtimeService.instance.joinChat(widget.chatId);
+    NotificationService.instance.setActiveChat(widget.chatId);
     _messageSub = RealtimeService.instance.messages.listen((payload) {
       if (!mounted) return;
       final chatId = payload['chatId'];
@@ -65,6 +67,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _messageSub?.cancel();
     RealtimeService.instance.leaveChat(widget.chatId);
+    NotificationService.instance.setActiveChat(null);
     PlantDataService.instance.removeListener(_refresh);
     _controller.dispose();
     _scrollController.dispose();

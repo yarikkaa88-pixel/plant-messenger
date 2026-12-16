@@ -621,16 +621,6 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
     },
   });
   const json = messageToJson(row, userId);
-  // Отправляем лёгкое событие: большие base64-медиа превышают лимит
-  // пакета socket.io (1MB) и обрывают соединение. Клиент перезагружает
-  // чат по факту события, полный контент ему не нужен.
-  io.to(`chat:${chatId}`).emit('message:new', {
-    id: json.id,
-    chatId: json.chatId,
-    senderId: json.senderId,
-  });
-
-  // Push на устройства участников, у которых приложение закрыто или в фоне.
   const sender = await getUserById(userId);
   const chat = await db.chat.findUnique({
     where: { id: chatId },
@@ -643,10 +633,26 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
       : json.type === 'videoCircle'
         ? '⭕ Видеокружок'
         : `📎 ${json.fileName || 'Файл'}`;
+  const senderName = sender?.nickname || 'PLANT';
+
+  // Отправляем лёгкое событие: большие base64-медиа превышают лимит
+  // пакета socket.io (1MB) и обрывают соединение. Клиент перезагружает
+  // чат по факту события, полный контент ему не нужен. Имя отправителя и
+  // текст нужны, чтобы показать уведомление, не делая лишний запрос.
+  io.to(`chat:${chatId}`).emit('message:new', {
+    id: json.id,
+    chatId: json.chatId,
+    senderId: json.senderId,
+    senderName,
+    preview,
+    chatName: chat?.name || null,
+  });
+
+  // Push на устройства участников, у которых приложение закрыто или в фоне.
   sendMessagePush({
     chatId,
     senderId: userId,
-    senderName: sender?.nickname || 'PLANT',
+    senderName,
     preview,
     isGroup: !chat?.name && chat?.participants?.length > 2,
     groupName: chat?.name || null,

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/app_config_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
+import '../widgets/plant_title.dart';
 
 /// Экран «идут работы»: показывается, когда админ отключил приложение.
 class MaintenanceScreen extends StatefulWidget {
@@ -41,7 +42,11 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                 height: 64,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(color: PlantColors.brandWash, shape: BoxShape.circle),
-                child: const Icon(Icons.eco_rounded, size: 30, color: PlantColors.brand),
+                child: const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: CustomPaint(painter: PlanetMarkPainter(sphere: PlantColors.brand, ring: PlantColors.brandBright)),
+                ),
               ),
               const SizedBox(height: 20),
               Text('PLANT отдыхает', style: PlantText.title(size: 22), textAlign: TextAlign.center),

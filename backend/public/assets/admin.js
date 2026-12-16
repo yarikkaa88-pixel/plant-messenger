@@ -156,8 +156,45 @@ async function loadStats() {
     $('stats-coins').innerHTML = (data.topCoins || [])
       .map((row) => `<tr><td>${escapeHtml(row.nickname)}</td><td>${row.coins}</td></tr>`)
       .join('') || '<tr><td colspan="2" class="muted">Нет данных</td></tr>';
+
+    renderPushStatus(data.push);
   } catch (error) {
     if (error.message !== 'unauthorized') showToast('Не удалось загрузить статистику', true);
+  }
+}
+
+/// Состояние push: настроен ли сервер и сколько устройств подписано.
+function renderPushStatus(push) {
+  const node = $('push-status');
+  if (!node) return;
+  if (!push) {
+    node.textContent = 'Статус недоступен';
+    return;
+  }
+  if (!push.configured) {
+    node.textContent = 'Сервер не отправляет push: не задан ключ сервисного аккаунта Firebase (FIREBASE_SERVICE_ACCOUNT).';
+    return;
+  }
+  node.textContent = `Firebase подключён · устройств с push: ${push.tokens || 0}`;
+}
+
+async function sendPushTest() {
+  const tag = $('push-tag').value.trim();
+  if (!tag) {
+    showToast('Укажи тег получателя', true);
+    return;
+  }
+  try {
+    const result = await api('/push/test', { method: 'POST', body: { tag } });
+    if (!result.configured) {
+      showToast('Push не настроен на сервере', true);
+    } else if (!result.total) {
+      showToast('У получателя нет зарегистрированных устройств', true);
+    } else {
+      showToast(`Отправлено: ${result.sent} из ${result.total}`);
+    }
+  } catch (error) {
+    showToast(error.message === 'user_not_found' ? 'Пользователь не найден' : 'Не удалось отправить', true);
   }
 }
 
@@ -325,6 +362,7 @@ async function saveConfig() {
 }
 
 $('save-config').addEventListener('click', saveConfig);
+$('push-test').addEventListener('click', sendPushTest);
 
 /* ── Сайты ─────────────────────────────────────────────── */
 async function loadSites() {

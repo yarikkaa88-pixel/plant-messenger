@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 
-/// Знак PLANT: скруглённый квадрат с ростком.
+/// Знак PLANT: зелёная планета с кольцом на скруглённой плашке.
 class PlantLogo extends StatelessWidget {
   const PlantLogo({super.key, this.size = 92});
 
@@ -21,9 +23,77 @@ class PlantLogo extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.32),
         boxShadow: PlantColors.shadowAccent,
       ),
-      child: Icon(Icons.spa_rounded, size: size * 0.44, color: Colors.white),
+      child: SizedBox(
+        width: size * 0.66,
+        height: size * 0.66,
+        child: CustomPaint(painter: PlanetMarkPainter()),
+      ),
     );
   }
+}
+
+/// Рисует планету с кольцом: кольцо целиком уходит за шар, а его передняя
+/// половина проступает поверх шара — так стык не виден.
+class PlanetMarkPainter extends CustomPainter {
+  const PlanetMarkPainter({this.sphere = const Color(0xFF6FCB43), this.ring = Colors.white});
+
+  final Color sphere;
+  final Color ring;
+
+  static const double _tilt = -0.32;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width * 0.255;
+    final ringRect = Rect.fromCenter(
+      center: Offset.zero,
+      width: size.width * 0.92,
+      height: size.height * 0.30,
+    );
+    final strokeWidth = size.width * 0.072;
+
+    final backRing = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = ring;
+    final frontRing = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = ring;
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(_tilt);
+    canvas.drawOval(ringRect, backRing);
+    canvas.restore();
+
+    final sphereRect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.4, -0.45),
+          radius: 1.15,
+          colors: [Color.lerp(sphere, Colors.white, 0.42)!, sphere, Color.lerp(sphere, Colors.black, 0.18)!],
+          stops: const [0, 0.62, 1],
+        ).createShader(sphereRect),
+    );
+
+    // Передняя половина кольца видна только на фоне шара: снаружи кольцо
+    // уже нарисовано, поэтому граница обрезки не заметна.
+    canvas.save();
+    canvas.clipPath(Path()..addOval(sphereRect));
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(_tilt);
+    canvas.drawArc(ringRect, 0, math.pi, false, frontRing);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(PlanetMarkPainter oldDelegate) =>
+      oldDelegate.sphere != sphere || oldDelegate.ring != ring;
 }
 
 /// Надпись-логотип.

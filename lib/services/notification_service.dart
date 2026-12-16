@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'plant_data_service.dart';
+import 'realtime_service.dart';
 
 /// Обработчик сообщений, пришедших когда приложение полностью закрыто.
 /// Должен быть функцией верхнего уровня (не методом класса) — этого требует FCM:
@@ -34,7 +35,39 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  bool _fcmReady = false;
   bool _foreground = true;
+  String? _activeChatId;
+
+  /// Готовы ли push через Firebase (нужны ключи на сервере и в приложении).
+  bool get pushEnabled => _fcmReady;
+
+  /// Чат, который прямо сейчас открыт на экране. Для него уведомление не нужно.
+  void setActiveChat(String? chatId) => _activeChatId = chatId;
+
+  StreamSubscription<Map<String, dynamic>>? _messagesSub;
+
+  /// Подписка на сообщения из сокета: пока приложение запущено, уведомления
+  /// показываем сами и не зависим от push-сервера.
+  void attachRealtime() {
+    _messagesSub ??= RealtimeService.instance.messages.listen((payload) {
+      final chatId = payload['chatId'];
+      if (chatId is! String || chatId.isEmpty) return;
+      if (payload['senderId'] == PlantDataService.instance.currentUserId) return;
+
+      final senderName = payload['senderName'];
+      final chatName = payload['chatName'];
+      final preview = payload['preview'];
+
+      showIncoming(
+        chatId: chatId,
+        title: chatName is String && chatName.isNotEmpty
+            ? '$chatName · ${senderName is String ? senderName : 'PLANT'}'
+            : (senderName is String && senderName.isNotEmpty ? senderName : 'PLANT'),
+        body: preview is String && preview.isNotEmpty ? preview : 'Новое сообщение',
+      );
+    });
+  }
 
   /// Навигация по нажатию на уведомление.
   /// Эмитит `chatId` или `channelId` (что не пусто) — решает подписчик.
@@ -49,12 +82,49 @@ class NotificationService {
     playSound: true,
   );
 
-  /// Инициализация Firebase и локальных уведомлений.
-  /// Безопасно вызывать, даже если Firebase ещё не настроен — в этом случае
-  /// метод вернёт false и уведомления просто не будут работать, но приложение
-  /// продолжит запускаться.
+  /// Инициализация локальных уведомлений и, если получится, Firebase.
+  ///
+  /// Локальные уведомления поднимаются всегда: они не требуют ключей Firebase
+  /// и показывают сообщения, пришедшие по сокету, пока приложение запущено.
+  /// Firebase нужен только для push при закрытом приложении — если ключей нет,
+  /// метод вернёт false, а остальное продолжит работать.
   Future<bool> init() async {
-    if (_initialized) return true;
+    if (_initialized) return _fcmReady;
+
+    await _initLocal();
+    _initialized = true;
+
+    _fcmReady = await _initFirebase();
+    if (_fcmReady) {
+      await _requestPermissions();
+    }
+    return _fcmReady;
+  }
+
+  Future<void> _initLocal() async {
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosInit = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    await _local.initialize(
+      const InitializationSettings(android: androidInit, iOS: iosInit),
+      onDidReceiveNotificationResponse: (response) {
+        final target = response.payload;
+        if (target != null && target.isNotEmpty) {
+          _openChatController.add(target);
+        }
+      },
+    );
+
+    await _local
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(_channel);
+  }
+
+  Future<bool> _initFirebase() async {
     try {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
@@ -62,30 +132,7 @@ class NotificationService {
 
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-      const iosInit = DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      );
-      await _local.initialize(
-        const InitializationSettings(android: androidInit, iOS: iosInit),
-        onDidReceiveNotificationResponse: (response) {
-          final chatId = response.payload;
-          if (chatId != null && chatId.isNotEmpty) {
-            _openChatController.add(chatId);
-          }
-        },
-      );
-
-      await _local
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(_channel);
-
-      await _requestPermissions();
-
-      // Приложение открыто — показываем уведомление сами.
+      // Приложение открыто — FCM баннер не показывает, показываем сами.
       FirebaseMessaging.onMessage.listen(_onForegroundMessage);
 
       // Нажатие на уведомление, когда приложение было в фоне.
@@ -96,11 +143,9 @@ class NotificationService {
       if (initial != null) {
         _onMessageOpened(initial);
       }
-
-      _initialized = true;
       return true;
     } catch (e, stack) {
-      debugPrint('NotificationService.init failed: $e\n$stack');
+      debugPrint('Firebase недоступен, push отключены: $e\n$stack');
       return false;
     }
   }
@@ -125,7 +170,7 @@ class NotificationService {
   /// Получить FCM-токен устройства и отправить его на сервер.
   /// Вызывается после входа/регистрации, когда известен токен авторизации.
   Future<void> registerToken() async {
-    if (!_initialized) return;
+    if (!_fcmReady) return;
     try {
       if (!await _waitForApnsToken()) return;
 
@@ -171,7 +216,7 @@ class NotificationService {
 
   /// Отвязать токен от пользователя при выходе из аккаунта.
   Future<void> unregisterToken() async {
-    if (!_initialized) return;
+    if (!_fcmReady) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null) return;
@@ -183,28 +228,54 @@ class NotificationService {
     }
   }
 
+  /// Показать уведомление о сообщении, пришедшем по сокету.
+  /// Работает без Firebase, пока приложение запущено (в том числе в фоне,
+  /// пока система не выгрузила процесс).
+  Future<void> showIncoming({
+    required String chatId,
+    required String title,
+    required String body,
+  }) async {
+    if (!_initialized) return;
+    if (chatId.isEmpty) return;
+    // Чат открыт на экране — уведомление только мешает.
+    if (_foreground && chatId == _activeChatId) return;
+
+    try {
+      await _local.show(
+        chatId.hashCode ^ DateTime.now().millisecondsSinceEpoch,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channel.id,
+            _channel.name,
+            channelDescription: _channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+            styleInformation: BigTextStyleInformation(body),
+          ),
+          iOS: const DarwinNotificationDetails(),
+        ),
+        payload: chatId,
+      );
+    } catch (e) {
+      debugPrint('showIncoming failed: $e');
+    }
+  }
+
   /// Приложение на переднем плане: Android не показывает баннер автоматически.
   void _onForegroundMessage(RemoteMessage message) {
-    if (!_foreground) return;
     final notification = message.notification;
     if (notification == null) return;
+    final target = _payloadFor(message);
+    if (target == null) return;
 
-    _local.show(
-      notification.hashCode,
-      notification.title ?? 'PLANT',
-      notification.body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channel.id,
-          _channel.name,
-          channelDescription: _channel.description,
-          importance: Importance.high,
-          priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
-      payload: _payloadFor(message),
+    showIncoming(
+      chatId: target,
+      title: notification.title ?? 'PLANT',
+      body: notification.body ?? '',
     );
   }
 

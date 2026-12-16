@@ -9,13 +9,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/assets/site.css" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white'>🌿</text></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><g transform='rotate(-20 16 16)'><circle cx='16' cy='16' r='7.2' fill='%23c6f2a2'/><path d='M4.6 16a11.4 4 0 0 0 22.8 0' fill='none' stroke='%23ffffff' stroke-width='2.1' stroke-linecap='round'/><path d='M4.6 16a11.4 4 0 0 1 22.8 0' fill='none' stroke='%23ffffff' stroke-opacity='.5' stroke-width='1.7' stroke-linecap='round'/></g></svg>" />
   </head>
   <body>
     <header class="topbar">
       <div class="wrap">
         <a class="logo" href="/">
-          <span class="logo-mark" data-icon="leaf"></span>
+          <span class="logo-mark" data-icon="planet"></span>
           <span>PLANT<small>админ-панель</small></span>
         </a>
         <nav>
@@ -172,6 +172,16 @@
             </div>
 
             <div class="card">
+              <h2>Уведомления</h2>
+              <p class="hint">Push через Firebase Cloud Messaging. Статус обновляется вместе со статистикой.</p>
+              <p class="muted" id="push-status">Загрузка…</p>
+              <div style="display: flex; gap: 10px; margin-top: 12px">
+                <input type="text" id="push-tag" placeholder="@тег получателя" />
+                <button class="btn btn-primary btn-sm" id="push-test">Отправить тест</button>
+              </div>
+            </div>
+
+            <div class="card">
               <h2>Сайты</h2>
               <p class="hint">Ссылки показываются на странице загрузки. Выключенные скрыты.</p>
               <div class="table-scroll">
@@ -264,6 +274,6 @@
 
     <div class="toast" id="toast"></div>
     <script src="/assets/icons.js"></script>
-    <script src="/assets/admin.js?v=2"></script>
+    <script src="/assets/admin.js?v=3"></script>
   </body>
 </html>

@@ -9,13 +9,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/assets/site.css" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white'>🌿</text></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e7c4a'/><g transform='rotate(-20 16 16)'><circle cx='16' cy='16' r='7.2' fill='%23c6f2a2'/><path d='M4.6 16a11.4 4 0 0 0 22.8 0' fill='none' stroke='%23ffffff' stroke-width='2.1' stroke-linecap='round'/><path d='M4.6 16a11.4 4 0 0 1 22.8 0' fill='none' stroke='%23ffffff' stroke-opacity='.5' stroke-width='1.7' stroke-linecap='round'/></g></svg>" />
   </head>
   <body>
     <header class="topbar">
       <div class="wrap">
         <button class="logo" id="logo" type="button" aria-label="PLANT">
-          <span class="logo-mark" data-icon="leaf"></span>
+          <span class="logo-mark" data-icon="planet"></span>
           <span>PLANT<small>messenger</small></span>
         </button>
         <nav>
@@ -124,14 +124,12 @@
     <footer>
       <div class="wrap">
         <span>© <span id="year">2026</span> PLANT</span>
-        <span class="muted">Сборки обновляются из админ-панели</span>
       </div>
     </footer>
 
     <div class="modal" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
       <form class="modal-card" id="login-form" autocomplete="off">
-        <h3 id="login-title">Вход в панель</h3>
-        <p>Доступ только для администраторов PLANT.</p>
+        <h3 id="login-title">Вход</h3>
         <label class="field">
           <span>Логин</span>
           <input type="text" id="login-name" name="login" required />

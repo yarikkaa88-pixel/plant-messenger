@@ -13,6 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getSettings, saveSettings, releaseToJson, RELEASE_FIELDS } = require('./app_settings');
+const { pushStatus, sendTestPush } = require('./push');
 
 const SESSION_COOKIE = 'plant_admin';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -189,7 +190,24 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBann
       activeSenders24h: active?.senders || 0,
       downloads: releases.reduce((sum, row) => sum + (row.downloads || 0), 0),
       topCoins,
+      push: await pushStatus().catch(() => ({ configured: false, tokens: 0 })),
     });
+  });
+
+  /// Проверка push: отправляет уведомление на устройства пользователя с
+  /// указанным тегом. Нужна, чтобы понять, доходят ли уведомления до телефона.
+  router.post('/push/test', adminAuth, async (req, res) => {
+    const tag = String(req.body?.tag || '').trim().replace(/^@/, '');
+    if (!tag) return res.status(400).json({ error: 'tag_required' });
+
+    const user = await db.user.findFirst({ where: { tag }, select: { id: true, tag: true } });
+    if (!user) return res.status(404).json({ error: 'user_not_found' });
+
+    const result = await sendTestPush(user.id).catch((e) => {
+      console.error('push test failed:', e.message);
+      return { configured: true, sent: 0, total: 0, error: e.message };
+    });
+    res.json({ ...result, tag: user.tag });
   });
 
   router.get('/users', adminAuth, async (req, res) => {

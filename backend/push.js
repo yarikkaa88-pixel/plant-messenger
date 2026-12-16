@@ -306,4 +306,50 @@ async function sendChannelPostPush({ channelId, authorId, channelName, preview, 
   }
 }
 
-module.exports = { saveToken, removeToken, sendMessagePush, sendChannelPostPush };
+/// Состояние push: настроен ли Firebase и сколько устройств подписано.
+/// Нужно админке, чтобы понять, почему уведомления не приходят.
+async function pushStatus() {
+  const client = initMessaging();
+  const tokens = await db.pushToken.count();
+  return { configured: Boolean(client), tokens };
+}
+
+/// Тестовое уведомление на все устройства пользователя.
+async function sendTestPush(userId) {
+  const client = initMessaging();
+  if (!client) return { configured: false, sent: 0, total: 0 };
+
+  const tokens = await db.pushToken.findMany({ where: { userId } });
+  if (tokens.length === 0) return { configured: true, sent: 0, total: 0 };
+
+  const response = await client.sendEachForMulticast({
+    tokens: tokens.map((t) => t.token),
+    notification: { title: 'PLANT', body: 'Уведомления работают 🌿' },
+    data: { type: 'test' },
+    android: {
+      priority: 'high',
+      notification: { channelId: 'plant_messages', sound: 'default' },
+    },
+    apns: { payload: { aps: { sound: 'default', badge: 1 } } },
+  });
+
+  const stale = [];
+  response.responses.forEach((r, index) => {
+    const code = r.error?.code || '';
+    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
+      stale.push(tokens[index].token);
+    }
+  });
+  if (stale.length) await db.pushToken.deleteMany({ where: { token: { in: stale } } });
+
+  return { configured: true, sent: response.successCount, total: tokens.length };
+}
+
+module.exports = {
+  saveToken,
+  removeToken,
+  sendMessagePush,
+  sendChannelPostPush,
+  pushStatus,
+  sendTestPush,
+};
