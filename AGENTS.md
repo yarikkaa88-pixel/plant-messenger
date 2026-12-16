@@ -57,6 +57,20 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   `PlantRankChip` рядом с ником, баннер уведомления в `home_screen.dart`, блокирующее окно обновления.
   Версия клиента — `lib/config/app_version.dart`, её сравнивают с `minVersion` из панели.
 
+## Присутствие, баны и группы
+- `online` в JSON пользователя считается по открытым сокетам (`presence` в `backend/db.js`),
+  `isAdmin` — совпадение `users.tag` с логином в `admin_users`. Клиент кэширует список чатов,
+  поэтому профиль читает `/api/users/:id` с `force: true`.
+- Бан: `POST /api/admin/users/:id/ban` вызывает `handleBanChange` — сбрасывает кэш бана,
+  шлёт сокет-событие `user:banned` с причиной и рвёт сокеты. Причина приходит в `message`
+  ответа с `error: 'banned'`, клиент показывает `BannedScreen` и выходит из аккаунта.
+- Группы: `DELETE /api/chats/:id` (владелец, админ группы, админ платформы), событие `chat:deleted`.
+  Прямые чаты удалять нельзя — вернётся `not_a_group`.
+- Каналы: в подписчики можно добавить только того, с кем есть переписка в обе стороны
+  (`hasCorrespondence`), список кандидатов — `GET /api/channels/:id/member-candidates`.
+- Обслуживание: клиент перечитывает `/api/app/config` раз в минуту и при возврате в приложение,
+  экран накрывает и уже открытые экраны (`popUntil` в `main.dart`).
+
 ## Сборки в CI
 - `.github/workflows/build_android.yml` — release-APK на ubuntu (артефакт `plant-apk`, 30 дней).
 - `.github/workflows/build_ipa.yml` — unsigned IPA на macOS (артефакт `plant-ipa`).
