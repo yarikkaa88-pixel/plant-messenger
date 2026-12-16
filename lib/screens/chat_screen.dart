@@ -373,8 +373,10 @@ class _ChatScreenState extends State<ChatScreen> {
                             final msg = messages[index];
                             final isMine = msg.isMine(_data.currentUserId!);
                             return MessageBubble(
+                              key: ValueKey(msg.id),
                               message: msg,
                               isMine: isMine,
+                              animateIn: index == 0,
                               onDelete: isMine ? () => _deleteMessage(msg.id) : null,
                               onEdit: (isMine && msg.type == MessageType.text)
                                   ? (text) => _editMessage(msg.id, text)

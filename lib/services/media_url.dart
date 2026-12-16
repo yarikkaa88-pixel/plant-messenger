@@ -18,18 +18,24 @@ String? resolveMediaUrl(String? raw) {
   return raw;
 }
 
+const int _providerCacheLimit = 200;
 final Map<String, ImageProvider> _providerCache = <String, ImageProvider>{};
 
 /// Провайдер картинки по пути из сообщения.
 ///
-/// Кэш нужен из-за старых base64-записей: без него каждый пересборок списка
-/// заново декодирует всю строку и лента начинает подтормаживать.
+/// Кэш нужен из-за старых base64-записей: без него каждая пересборка списка
+/// заново декодирует всю строку и лента начинает подтормаживать. Провайдер
+/// обязан оставаться тем же объектом: новый экземпляр заставляет `Image`
+/// заново разрешать поток и на кадр показывать пустоту вместо фото.
 ImageProvider? mediaImageProvider(String? raw) {
   final path = resolveMediaUrl(raw);
   if (path == null) return null;
 
-  final cached = _providerCache[path];
-  if (cached != null) return cached;
+  final cached = _providerCache.remove(path);
+  if (cached != null) {
+    _providerCache[path] = cached;
+    return cached;
+  }
 
   ImageProvider? provider;
   if (path.startsWith('data:')) {
@@ -44,7 +50,9 @@ ImageProvider? mediaImageProvider(String? raw) {
   }
 
   if (provider == null) return null;
-  if (_providerCache.length >= 48) _providerCache.remove(_providerCache.keys.first);
+  if (_providerCache.length >= _providerCacheLimit) {
+    _providerCache.remove(_providerCache.keys.first);
+  }
   _providerCache[path] = provider;
   return provider;
 }

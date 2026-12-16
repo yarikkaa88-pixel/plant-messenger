@@ -16,10 +16,21 @@ import 'plant_glass.dart';
 /// Исходящие — мягкая зелень без рамки, входящие — белая карточка.
 /// Угол со стороны автора срезан: он и заменяет «хвостик».
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message, required this.isMine, this.onDelete, this.onEdit});
+  const MessageBubble({
+    super.key,
+    required this.message,
+    required this.isMine,
+    this.onDelete,
+    this.onEdit,
+    this.animateIn = false,
+  });
 
   final PlantMessage message;
   final bool isMine;
+
+  /// Появление со сдвигом — только для свежего сообщения. Иначе пузыри
+  /// мигали бы каждый раз, когда список пересобирается или прокручивается.
+  final bool animateIn;
   final VoidCallback? onDelete;
   final ValueChanged<String>? onEdit;
 
@@ -59,11 +70,7 @@ class MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     const radius = Radius.circular(12);
 
-    return FadeSlideIn(
-      index: 0,
-      offset: const Offset(0, 0.2),
-      duration: const Duration(milliseconds: 190),
-      child: GestureDetector(
+    final bubble = GestureDetector(
         onLongPress: isMine ? () => _showMenu(context) : null,
         child: Align(
           alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -102,7 +109,13 @@ class MessageBubble extends StatelessWidget {
             ),
           ),
         ),
-      ),
+    );
+
+    if (!animateIn) return bubble;
+    return FadeSlideIn(
+      offset: const Offset(0, 0.2),
+      duration: const Duration(milliseconds: 190),
+      child: bubble,
     );
   }
 
@@ -200,15 +213,6 @@ class _PhotoContentState extends State<_PhotoContent> {
             image: provider,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            frameBuilder: (context, child, frame, wasSyncLoaded) {
-              if (wasSyncLoaded) return child;
-              return AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
-                child: child,
-              );
-            },
             loadingBuilder: (context, child, progress) {
               if (progress == null) return child;
               return _Placeholder(
