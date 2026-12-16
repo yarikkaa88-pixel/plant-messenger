@@ -88,7 +88,7 @@ async function remoteSize(url) {
   }
 }
 
-function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret }) {
+function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBanned }) {
   const router = express.Router();
 
   const loginLimiter = rateLimit({
@@ -236,6 +236,8 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret }) {
       req.params.id
     );
     if (!user) return res.status(404).json({ error: 'not_found' });
+    // Бан должен действовать сразу на всех устройствах, а не после перезапуска.
+    if (onUserBanned) onUserBanned(user.id, banned, reason);
     res.json({ user });
   });
 

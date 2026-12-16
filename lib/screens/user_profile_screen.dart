@@ -33,8 +33,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _load() async {
-    // Подтягиваем свежие данные и статус блокировки.
-    final fresh = await PlantDataService.instance.fetchUserById(_user.id);
+    // Кэш чатов хранит устаревшие монеты и статус «в сети» — читаем заново.
+    final fresh = await PlantDataService.instance.fetchUserById(_user.id, force: true);
     final blocked = await PlantDataService.instance.isUserBlocked(_user.id);
     if (!mounted) return;
     setState(() {

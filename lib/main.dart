@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'screens/banned_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/maintenance_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   // Настройки админ-панели нужны до первого кадра: от них зависит, показывать
   // ли экран обслуживания.
   await AppConfigService.instance.load();
+  AppConfigService.instance.startAutoRefresh();
   // Firebase/уведомления поднимаем после сессии: если пользователь уже вошёл,
   // сразу привязываем FCM-токен к его аккаунту.
   await NotificationService.instance.init();
@@ -39,39 +41,63 @@ class PlantApp extends StatefulWidget {
   State<PlantApp> createState() => _PlantAppState();
 }
 
-/// Показывает экран обслуживания, когда приложение отключено из админ-панели,
-/// и обычный старт во всех остальных случаях.
+/// Показывает экран бана, экран обслуживания или обычный старт.
 class _AppGate extends StatelessWidget {
-  const _AppGate({required this.isLoggedIn});
+  const _AppGate({required this.onLeaveBanned});
 
-  final bool isLoggedIn;
+  final VoidCallback onLeaveBanned;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppConfigService.instance,
+      listenable: Listenable.merge([AppConfigService.instance, PlantDataService.instance]),
       builder: (context, _) {
         final config = AppConfigService.instance.config;
+        final bannedReason = PlantDataService.instance.bannedReason;
+        if (bannedReason != null) {
+          return BannedScreen(reason: bannedReason, onLeave: onLeaveBanned);
+        }
         if (config.maintenance) {
           return MaintenanceScreen(message: config.maintenanceMessage);
         }
-        return isLoggedIn ? const HomeScreen() : const WelcomeScreen();
+        final loggedIn = PlantDataService.instance.currentUser != null;
+        return loggedIn ? const HomeScreen() : const WelcomeScreen();
       },
     );
   }
 }
 
 class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppConfigService.instance.addListener(_onAppStateChanged);
+    PlantDataService.instance.addListener(_onAppStateChanged);
   }
 
   @override
   void dispose() {
+    AppConfigService.instance.removeListener(_onAppStateChanged);
+    PlantDataService.instance.removeListener(_onAppStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Обслуживание или бан должны накрыть приложение целиком, даже если
+  /// человек уже сидит в чате: иначе экран остаётся поверх «ворот».
+  void _onAppStateChanged() {
+    final blocked =
+        AppConfigService.instance.config.maintenance || PlantDataService.instance.bannedReason != null;
+    if (!blocked) return;
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+  }
+
+  void _leaveBanned() {
+    PlantDataService.instance.clearBanReason();
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
   @override
@@ -88,16 +114,15 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isLoggedIn = PlantDataService.instance.currentUser != null;
-
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'PLANT',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
       themeAnimationDuration: const Duration(milliseconds: 220),
-      home: _AppGate(isLoggedIn: isLoggedIn),
+      home: _AppGate(onLeaveBanned: _leaveBanned),
       builder: (context, child) {
         final width = MediaQuery.sizeOf(context).width;
         if (width <= 560) return child!;

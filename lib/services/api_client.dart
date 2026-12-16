@@ -20,6 +20,10 @@ class ApiException implements Exception {
 class ApiClient {
   ApiClient({http.Client? client}) : _client = client ?? http.Client();
 
+  /// Вызывается, когда сервер сообщает о блокировке аккаунта: приложение
+  /// должно показать причину и выйти, даже если запрос шёл из глубины экранов.
+  static void Function(String reason)? onAccountBanned;
+
   final http.Client _client;
   String? _token;
   String? _resolvedBaseUrl;
@@ -129,7 +133,9 @@ class ApiClient {
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
-      throw ApiException(_errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
+      final message = decoded is Map ? decoded['message'] as String? : null;
+      _notifyBanned(error, message);
+      throw ApiException(message ?? _errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
     }
 
     if (decoded is! Map<String, dynamic>) {
@@ -144,13 +150,22 @@ class ApiClient {
 
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] as String? : null;
-      throw ApiException(_errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
+      final message = decoded is Map ? decoded['message'] as String? : null;
+      _notifyBanned(error, message);
+      throw ApiException(message ?? _errorMessage(error, response.statusCode), statusCode: response.statusCode, code: error);
     }
 
     if (decoded is! List) {
       throw ApiException('Неверный ответ сервера');
     }
     return decoded;
+  }
+
+  /// Блокировку аккаунта сервер помечает кодом `banned` и присылает причину
+  /// в `message`; у бана в канале причины нет — его не путаем с баном аккаунта.
+  void _notifyBanned(String? code, String? message) {
+    if (code != 'banned' || message == null) return;
+    onAccountBanned?.call(message);
   }
 
   String _errorMessage(String? code, int status) {
@@ -167,6 +182,8 @@ class ApiClient {
       'owner_cannot_leave' => 'Владелец не может покинуть свой канал',
       'forbidden' => 'Недостаточно прав для этого действия',
       'banned' => 'Вы заблокированы в этом канале',
+      'no_correspondence' => 'Добавить можно только того, с кем уже есть переписка',
+      'not_a_group' => 'Это не групповой чат',
       'image_required' => 'Выберите файл изображения',
       'not_found' => 'Не найдено',
       'group_requires_three_users' => 'Для группового чата нужно минимум 3 участника',

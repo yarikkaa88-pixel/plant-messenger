@@ -59,7 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
       case LoginResult.wrongPassword:
         setState(() => _errorMessage = 'Неверный пароль');
       case LoginResult.banned:
-        setState(() => _errorMessage = 'Аккаунт заблокирован администратором');
+        setState(
+          () => _errorMessage = AuthService.instance.lastBanReason ?? 'Аккаунт заблокирован администратором',
+        );
       case LoginResult.networkError:
         setState(() => _errorMessage = 'Нет подключения к серверу');
     }

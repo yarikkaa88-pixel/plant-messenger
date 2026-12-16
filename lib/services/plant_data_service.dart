@@ -40,6 +40,7 @@ class PlantDataService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final api = ApiClient();
     final service = PlantDataService(prefs, api);
+    service._listenForBan();
 
     final token = prefs.getString(_tokenKey);
     if (token != null) {
@@ -73,6 +74,9 @@ class PlantDataService extends ChangeNotifier {
   }
 
   PlantUser? _currentUser;
+  String? _bannedReason;
+  StreamSubscription<String>? _banSub;
+  StreamSubscription<String>? _chatDeletedSub;
   List<PlantChat> _chats = [];
   List<PlantChannel> _channels = [];
   final Map<String, PlantUser> _userCache = {};
@@ -85,6 +89,36 @@ class PlantDataService extends ChangeNotifier {
   bool get isOnline => _online;
   String? get currentUserId => _currentUser?.id;
   PlantUser? get currentUser => _currentUser;
+
+  /// Причина блокировки, если аккаунт забанили во время работы.
+  String? get bannedReason => _bannedReason;
+
+  void _listenForBan() {
+    _banSub ??= RealtimeService.instance.banned.listen(_handleBanned);
+    _chatDeletedSub ??= RealtimeService.instance.chatDeleted.listen(_handleChatDeleted);
+    ApiClient.onAccountBanned = _handleBanned;
+  }
+
+  void _handleChatDeleted(String chatId) {
+    if (_chats.every((chat) => chat.id != chatId)) return;
+    _chats = _chats.where((chat) => chat.id != chatId).toList();
+    notifyListeners();
+  }
+
+  /// Бан пришёл с сервера — выходим из аккаунта и держим причину для экрана.
+  /// Пока пользователь не вошёл, бан обрабатывает экран входа.
+  void _handleBanned(String reason) {
+    if (_currentUser == null || _bannedReason != null) return;
+    _bannedReason = reason;
+    unawaited(clearSession(keepBanReason: true));
+    notifyListeners();
+  }
+
+  void clearBanReason() {
+    if (_bannedReason == null) return;
+    _bannedReason = null;
+    notifyListeners();
+  }
   List<PlantChat> get myChats => List.unmodifiable(_chats);
   List<PlantChannel> get myChannels => List.unmodifiable(_channels);
 
@@ -139,7 +173,7 @@ class PlantDataService extends ChangeNotifier {
     }
   }
 
-  Future<void> clearSession() async {
+  Future<void> clearSession({bool keepBanReason = false}) async {
     // Отвязываем push-токен, пока у сервера ещё есть авторизация.
     await NotificationService.instance.unregisterToken();
     _api.setToken(null);
@@ -150,6 +184,7 @@ class PlantDataService extends ChangeNotifier {
     _userCache.clear();
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_userKey);
+    if (!keepBanReason) _bannedReason = null;
     notifyListeners();
   }
 
@@ -209,12 +244,15 @@ class PlantDataService extends ChangeNotifier {
 
   PlantUser? getUserById(String id) => _userCache[id];
 
-  /// Обновить локальный профиль текущего пользователя с сервера (полезно в профиле при 열린).
+  /// Обновить локальный профиль текущего пользователя с сервера.
+  /// Вызывается при открытии вкладки «Профиль», иначе монеты остаются
+  /// такими, какими были при входе.
   Future<void> refreshCurrentUser() async {
     if (_currentUser == null) return;
     try {
-      final json = await _api.getJson('/api/auth/profile');
+      final json = await _api.getJson('/api/auth/me');
       _currentUser = PlantUser.fromJson(json);
+      _userCache[_currentUser!.id] = _currentUser!;
       await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
       notifyListeners();
     } catch (_) {
@@ -222,8 +260,10 @@ class PlantDataService extends ChangeNotifier {
     }
   }
 
-  Future<PlantUser?> fetchUserById(String id) async {
-    if (_userCache.containsKey(id)) return _userCache[id];
+  /// [force] игнорирует кэш: монеты и статус «в сети» меняются, а список
+  /// чатов обновляется не мгновенно, поэтому профиль всегда перечитываем.
+  Future<PlantUser?> fetchUserById(String id, {bool force = false}) async {
+    if (!force && _userCache.containsKey(id)) return _userCache[id];
     try {
       final json = await _api.getJson('/api/users/$id');
       final user = PlantUser.fromJson(json);
@@ -430,6 +470,14 @@ class PlantDataService extends ChangeNotifier {
     await loadChatMessages(chatId);
   }
 
+  /// Удалить группу целиком. Доступно владельцу, админу группы и админу
+  /// платформы — сервер проверяет права сам.
+  Future<void> deleteGroupChat(String chatId) async {
+    await _api.delete('/api/chats/$chatId');
+    _chats.removeWhere((chat) => chat.id == chatId);
+    notifyListeners();
+  }
+
   /// Покинуть групповой чат (удаляет себя из участников).
   Future<bool> leaveGroupChat(String chatId) async {
     try {
@@ -459,6 +507,17 @@ class PlantDataService extends ChangeNotifier {
       fields: {if (name != null) 'name': name, if (description != null) 'description': description},
     );
     await refreshChannel(channelId);
+  }
+
+  /// Кандидаты в подписчики: сервер отдаёт только тех, с кем уже есть
+  /// переписка в обе стороны.
+  Future<List<PlantUser>> fetchChannelMemberCandidates(String channelId) async {
+    final list = await _api.getJsonList('/api/channels/$channelId/member-candidates');
+    return list.map((e) {
+      final user = PlantUser.fromJson(e as Map<String, dynamic>);
+      _userCache[user.id] = user;
+      return user;
+    }).toList();
   }
 
   Future<void> addChannelMember(String channelId, String userId) async {

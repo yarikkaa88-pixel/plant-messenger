@@ -92,7 +92,12 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
     return _channel?.isAdmin(uid) ?? false;
   }
 
-  bool get _canModerate => _isOwner || _isAdmin;
+  bool get _isPlatformAdmin => _data.currentUser?.isAdmin ?? false;
+
+  bool get _canModerate => _isOwner || _isAdmin || _isPlatformAdmin;
+
+  /// Удалять канал/группу может владелец, админ объединения и админ платформы.
+  bool get _canDelete => _isOwner || _isPlatformAdmin;
 
   List<String> get _adminIds => widget.isGroup ? (_chat?.adminIds ?? []) : (_channel?.adminIds ?? []);
 
@@ -206,8 +211,14 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
   /// Диалог поиска и выбора пользователя. [excludeIds] исключает уже
   /// добавленных, [title] — заголовок диалога.
-  Future<PlantUser?> _pickUser({required String title, Set<String> excludeIds = const {}}) async {
+  Future<PlantUser?> _pickUser({
+    required String title,
+    Set<String> excludeIds = const {},
+    String? hint,
+    Future<List<PlantUser>> Function(String query)? source,
+  }) async {
     final controller = TextEditingController();
+    final search = source ?? _data.searchUsers;
     List<PlantUser> users = [];
     final result = await showDialog<PlantUser>(
       context: context,
@@ -222,14 +233,15 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
                 TextField(
                   controller: controller,
                   autofocus: true,
-                  decoration: const InputDecoration(hintText: 'Имя или @тег'),
+                  decoration: InputDecoration(hintText: 'Имя или @тег', helperText: hint),
+                  helperMaxLines: 3,
                   onChanged: (value) async {
                     if (value.trim().isEmpty) {
                       setDialogState(() => users = []);
                       return;
                     }
                     try {
-                      final found = await _data.searchUsers(value);
+                      final found = await search(value);
                       if (ctx.mounted) {
                         setDialogState(() => users = found.where((u) => !excludeIds.contains(u.id)).toList());
                       }
@@ -296,6 +308,16 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
     final user = await _pickUser(
       title: widget.isGroup ? 'Добавить участника' : 'Добавить подписчика',
       excludeIds: {..._memberIds, _data.currentUserId ?? ''},
+      hint: widget.isGroup ? null : 'Добавить можно только тех, с кем уже есть переписка',
+      source: widget.isGroup
+          ? null
+          : (query) async {
+              final candidates = await _data.fetchChannelMemberCandidates(widget.channelId!);
+              final q = query.trim().toLowerCase();
+              return candidates
+                  .where((u) => u.nickname.toLowerCase().contains(q) || u.tag.toLowerCase().contains(q))
+                  .toList();
+            },
     );
     if (user == null) return;
     try {
@@ -357,12 +379,17 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
   }
 
   Future<void> _delete() async {
-    if (widget.isGroup) return; // удаление групп не поддерживается
+    final isGroup = widget.isGroup;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Удалить канал?'),
-        content: const Text('Канал, его посты и подписчики будут удалены безвозвратно.'),
+        title: Text(isGroup ? 'Удалить группу?' : 'Удалить канал?'),
+        content: Text(
+          isGroup
+              ? 'Группа и вся её переписка будут удалены у всех участников безвозвратно.'
+              : 'Канал, его посты и подписчики будут удалены безвозвратно.',
+          style: GoogleFonts.nunito(),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
@@ -375,7 +402,11 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
     );
     if (confirmed != true) return;
     try {
-      await _data.deleteChannel(widget.channelId!);
+      if (isGroup) {
+        await _data.deleteGroupChat(widget.chatId!);
+      } else {
+        await _data.deleteChannel(widget.channelId!);
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       _showError(e);
@@ -577,8 +608,10 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
               variant: PlantButtonVariant.glass,
               onPressed: _leave,
             ),
-          if (!widget.isGroup && _isOwner)
+          if (!widget.isGroup && _canDelete)
             PlantButton(label: 'УДАЛИТЬ КАНАЛ', icon: Icons.delete_outline_rounded, onPressed: _delete),
+          if (widget.isGroup && _canDelete)
+            PlantButton(label: 'УДАЛИТЬ ГРУППУ', icon: Icons.delete_outline_rounded, onPressed: _delete),
           if (_isOwner && widget.isGroup)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

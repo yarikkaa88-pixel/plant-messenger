@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../config/api_config.dart';
@@ -66,12 +68,19 @@ class AppConfigService extends ChangeNotifier {
 
   AppConfig _config = const AppConfig();
   bool _loaded = false;
+  Timer? _timer;
 
   AppConfig get config => _config;
   bool get loaded => _loaded;
 
   /// Ссылка на страницу загрузки: она живёт на том же домене, что и API.
   String get downloadUrl => ApiConfig.baseUrl;
+
+  /// Раз в минуту перечитываем флаги: так включённые «техработы» и баннер
+  /// доходят до всех открытых приложений, а не только до тех, что стартовали.
+  void startAutoRefresh() {
+    _timer ??= Timer.periodic(const Duration(seconds: 60), (_) => load());
+  }
 
   Future<void> load() async {
     try {

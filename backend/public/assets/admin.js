@@ -224,16 +224,20 @@ $('users-body').addEventListener('click', async (event) => {
   }
 
   if (button.dataset.action === 'ban') {
-    if (!user.isBanned) {
-      const reason = prompt(`Причина бана для ${user.nickname}`, 'Нарушение правил');
-      if (reason === null) return;
-      await api(`/users/${user.id}/ban`, { method: 'POST', body: { banned: true, reason } });
-      showToast('Пользователь забанен');
-    } else {
-      await api(`/users/${user.id}/ban`, { method: 'POST', body: { banned: false } });
-      showToast('Пользователь разбанен');
+    try {
+      if (!user.isBanned) {
+        const reason = prompt(`Причина бана для ${user.nickname}`, 'Нарушение правил');
+        if (reason === null) return;
+        await api(`/users/${user.id}/ban`, { method: 'POST', body: { banned: true, reason } });
+        showToast('Пользователь забанен и выкинут со всех устройств');
+      } else {
+        await api(`/users/${user.id}/ban`, { method: 'POST', body: { banned: false } });
+        showToast('Пользователь разбанен');
+      }
+      loadUsers();
+    } catch (error) {
+      if (error.message !== 'unauthorized') showToast('Не удалось изменить бан', true);
     }
-    loadUsers();
   }
 });
 
@@ -271,8 +275,13 @@ function toggleValue(button) {
   return button.getAttribute('aria-pressed') === 'true';
 }
 
+// Переключатель сохраняем сразу: иначе легко забыть про кнопку «Сохранить»
+// и решить, что отключение приложения не работает.
 ['toggle-maintenance', 'toggle-force', 'toggle-announcement'].forEach((id) => {
-  $(id).addEventListener('click', () => setToggle($(id), !toggleValue($(id))));
+  $(id).addEventListener('click', async () => {
+    setToggle($(id), !toggleValue($(id)));
+    await saveConfig();
+  });
 });
 
 async function loadConfig() {
@@ -291,7 +300,7 @@ async function loadConfig() {
   }
 }
 
-$('save-config').addEventListener('click', async () => {
+async function saveConfig() {
   try {
     await api('/config', {
       method: 'PUT',
@@ -305,11 +314,17 @@ $('save-config').addEventListener('click', async () => {
         minVersionIos: $('min-ios').value.trim() || '1.0.0',
       },
     });
-    showToast('Настройки сохранены');
+    showToast(
+      toggleValue($('toggle-maintenance'))
+        ? 'Приложение отключено — все увидят экран обслуживания'
+        : 'Настройки сохранены'
+    );
   } catch {
     showToast('Не удалось сохранить', true);
   }
-});
+}
+
+$('save-config').addEventListener('click', saveConfig);
 
 /* ── Сайты ─────────────────────────────────────────────── */
 async function loadSites() {

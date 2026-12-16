@@ -14,6 +14,7 @@ class PlantUser {
     this.hidePhone = false,
     this.coins = 0,
     this.rank,
+    this.isAdmin = false,
   });
 
   final String id;
@@ -29,6 +30,9 @@ class PlantUser {
   /// Звание рядом с ником, выдаётся из админ-панели.
   final String? rank;
 
+  /// Администратор платформы: может удалять группы и каналы.
+  final bool isAdmin;
+
   String get displayPhone => hidePhone ? phone.replaceRange(4, 7, '***') : phone;
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +46,7 @@ class PlantUser {
     'hidePhone': hidePhone,
     'coins': coins,
     'rank': rank,
+    'isAdmin': isAdmin,
   };
 
   factory PlantUser.fromJson(Map<String, dynamic> json) => PlantUser(
@@ -55,6 +60,7 @@ class PlantUser {
     hidePhone: json['hidePhone'] as bool? ?? false,
     coins: json['coins'] as int? ?? 0,
     rank: _parseRank(json['rank']),
+    isAdmin: json['isAdmin'] as bool? ?? false,
   );
 
   PlantUser copyWith({bool? online, String? avatarPath, bool? hidePhone, int? coins, String? rank}) => PlantUser(

@@ -44,6 +44,10 @@ class AuthService {
     _instance = AuthService(await SharedPreferences.getInstance());
   }
 
+  /// Причина бана с сервера, чтобы экран входа показал её как есть.
+  String? _lastBanReason;
+  String? get lastBanReason => _lastBanReason;
+
   bool get hasSavedLogin => _prefs.containsKey(_loginKey);
   String? get savedLogin => _prefs.getString(_loginKey);
 
@@ -105,6 +109,7 @@ class AuthService {
       await _prefs.setString(_loginKey, tag.trim());
       return LoginResult.success;
     } on ApiException catch (e) {
+      _lastBanReason = e.code == 'banned' ? e.message : null;
       return switch (e.code) {
         'user_not_found' => LoginResult.userNotFound,
         'wrong_password' => LoginResult.wrongPassword,

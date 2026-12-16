@@ -195,7 +195,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _openGroupProfile(PlantChat chat) async {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelProfileScreen(chatId: chat.id)));
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // Группу могли удалить из профиля — тогда и чат открывать больше нечего.
+    if (PlantDataService.instance.getChatById(chat.id) == null) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {});
   }
 
   Future<void> _openUserProfile(PlantUser user) async {

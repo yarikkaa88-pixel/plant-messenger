@@ -21,6 +21,8 @@ const {
   getUserById,
   colorForNickname,
   normalizePhone,
+  markOnline,
+  markOffline,
 } = require('./db');
 const { saveToken, removeToken, sendMessagePush, sendChannelPostPush } = require('./push');
 const { createAdminRouter, seedAdmin } = require('./admin');
@@ -79,6 +81,17 @@ async function isBanned(userId) {
 
 function banCacheDrop(userId) {
   banCache.delete(userId);
+}
+
+/// Реакция на смену бана: сбрасываем кэш и, если забанен, просим клиент
+/// показать экран бана, а затем рвём сокеты — иначе приложение продолжит
+/// работать в фоне.
+function handleBanChange(userId, banned, reason) {
+  banCacheDrop(userId);
+  if (!banned) return;
+  const room = `user:${userId}`;
+  io.to(room).emit('user:banned', { reason: reason || 'Аккаунт заблокирован' });
+  io.in(room).disconnectSockets(true);
 }
 
 async function authMiddleware(req, res, next) {
@@ -240,6 +253,46 @@ async function getChannelModerator(channelId, userId) {
   };
 }
 
+/// Переписка «в обе стороны»: у каждого должно быть хотя бы одно сообщение
+/// в общем чате. По ней решаем, кого можно добавить в канал.
+async function hasCorrespondence(firstId, secondId) {
+  if (!firstId || !secondId || firstId === secondId) return false;
+  const [row] = await db.$queryRawUnsafe(
+    `SELECT
+       EXISTS (
+         SELECT 1 FROM messages m
+          WHERE m.sender_id = $1
+            AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = $2)
+       ) AS "outgoing",
+       EXISTS (
+         SELECT 1 FROM messages m
+          WHERE m.sender_id = $2
+            AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = $1)
+       ) AS "incoming"`,
+    firstId,
+    secondId
+  );
+  return Boolean(row?.outgoing && row?.incoming);
+}
+
+/// Администратор платформы — тот, чей тег совпадает с логином в админ-панели.
+async function isPlatformAdmin(userId) {
+  try {
+    const [row] = await db.$queryRawUnsafe(
+      `SELECT EXISTS (
+         SELECT 1 FROM users u
+           JOIN admin_users a ON lower(a.login) = lower(u.tag)
+          WHERE u.id = $1
+       ) AS "isAdmin"`,
+      userId
+    );
+    return Boolean(row?.isAdmin);
+  } catch (err) {
+    console.error('platform admin lookup failed:', err.message);
+    return false;
+  }
+}
+
 async function isChannelBanned(channelId, userId) {
   return Boolean(await db.channelBan.findUnique({
     where: { channelId_userId: { channelId, userId } },
@@ -279,22 +332,42 @@ app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] })
 app.use('/api/app', createAppSiteRouter({ db, supabase, supabaseBucket: SUPABASE_BUCKET }));
 app.use(
   '/api/admin',
-  createAdminRouter({ db, supabase, supabaseBucket: SUPABASE_BUCKET, jwtSecret: JWT_SECRET })
+  createAdminRouter({
+    db,
+    supabase,
+    supabaseBucket: SUPABASE_BUCKET,
+    jwtSecret: JWT_SECRET,
+    onUserBanned: handleBanChange,
+  })
 );
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!token) return next(new Error('unauthorized'));
+  let payload;
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    socket.user = payload;
-    return next();
+    payload = jwt.verify(token, JWT_SECRET);
   } catch {
     return next(new Error('unauthorized'));
   }
+  try {
+    if (await isBanned(payload.userId)) return next(new Error('banned'));
+  } catch (err) {
+    console.error('socket ban check failed:', err.message);
+  }
+  socket.user = payload;
+  return next();
 });
 
 io.on('connection', (socket) => {
+  const userId = socket.user?.userId;
+  if (userId) {
+    socket.join(`user:${userId}`);
+    markOnline(userId);
+  }
+  socket.on('disconnect', () => {
+    if (userId) markOffline(userId);
+  });
   socket.on('chat:join', (chatId) => {
     socket.join(`chat:${chatId}`);
   });
@@ -809,6 +882,26 @@ app.delete('/api/chats/:id/members/:userId', authMiddleware, async (req, res) =>
   res.json({ ok: true });
 });
 
+/// Удалить групповой чат. Доступно владельцу, администратору группы и
+/// администратору платформы — последнему, чтобы можно было убрать мусор.
+app.delete('/api/chats/:id', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const chat = await db.chat.findUnique({
+    where: { id: req.params.id },
+    include: { admins: true, participants: true },
+  });
+  if (!chat) return res.status(404).json({ error: 'not_found' });
+  if (!chat.name) return res.status(400).json({ error: 'not_a_group' });
+  const allowed =
+    chat.ownerId === userId ||
+    chat.admins.some((admin) => admin.userId === userId) ||
+    (await isPlatformAdmin(userId));
+  if (!allowed) return res.status(403).json({ error: 'forbidden' });
+  await db.chat.delete({ where: { id: chat.id } });
+  io.to(`chat:${chat.id}`).emit('chat:deleted', { chatId: chat.id });
+  res.json({ ok: true });
+});
+
 /// Покинуть групповой чат (свой выход).
 app.delete('/api/chats/:id/leave', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
@@ -843,6 +936,8 @@ app.post('/api/channels/:id/settings', authMiddleware, upload.single('avatar'), 
 });
 
 /// Добавить подписчика в канал (владелец/админ).
+/// Добавлять можно только тех, с кем уже есть переписка в обе стороны —
+/// так в канал не попадают случайные люди.
 app.post('/api/channels/:id/members', authMiddleware, async (req, res) => {
   const { userId } = req.body;
   const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
@@ -851,6 +946,9 @@ app.post('/api/channels/:id/members', authMiddleware, async (req, res) => {
   if (!userId || !(await db.user.findUnique({ where: { id: userId } }))) {
     return res.status(400).json({ error: 'invalid_user' });
   }
+  if (!(await hasCorrespondence(req.user.userId, userId))) {
+    return res.status(403).json({ error: 'no_correspondence' });
+  }
   await db.channelBan.deleteMany({ where: { channelId: channel.id, userId } });
   await db.channelSubscriber.upsert({
     where: { channelId_userId: { channelId: channel.id, userId } },
@@ -858,6 +956,35 @@ app.post('/api/channels/:id/members', authMiddleware, async (req, res) => {
     update: {},
   });
   res.json({ ok: true });
+});
+
+/// Кого можно добавить в канал: только люди, с которыми у модератора уже
+/// есть переписка в обе стороны.
+app.get('/api/channels/:id/member-candidates', authMiddleware, async (req, res) => {
+  const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
+  if (!channel) return res.status(404).json({ error: 'not_found' });
+  if (!isModerator) return res.status(403).json({ error: 'forbidden' });
+  const rows = await db.$queryRawUnsafe(
+    `SELECT u.id, u.nickname, u.tag, u.phone, u.avatar_color AS "avatarColor",
+            u.avatar_path AS "avatarPath", u.hide_phone AS "hidePhone", u.coins,
+            u.rank, u.is_banned AS "isBanned"
+       FROM users u
+      WHERE u.id <> $1
+        AND EXISTS (
+          SELECT 1 FROM messages m
+           WHERE m.sender_id = $1
+             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = u.id)
+        )
+        AND EXISTS (
+          SELECT 1 FROM messages m
+           WHERE m.sender_id = u.id
+             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = $1)
+        )
+      ORDER BY u.nickname
+      LIMIT 200`,
+    req.user.userId
+  );
+  res.json(rows.map(userToJson));
 });
 
 /// Удалить подписчика из канала (владелец/админ).

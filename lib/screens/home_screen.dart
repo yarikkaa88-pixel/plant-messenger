@@ -270,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: switch (_tab) {
                   0 => _ContactsList(contacts: contacts),
-                  1 => _CallsList(chats: chats),
+                  1 => const _CallsComingSoon(),
                   2 => _chatSubTab == 0 ? _ChatsList(chats: chats) : _ChannelsList(channels: channels),
                   _ => _ProfileTab(user: data.currentUser),
                 },
@@ -281,7 +281,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: PlantNavBar(
         index: _tab,
-        onChanged: (i) => setState(() => _tab = i),
+        onChanged: (i) {
+          setState(() => _tab = i);
+          // Монеты и звание могли измениться, пока профиль был закрыт.
+          if (i == 3) PlantDataService.instance.refreshCurrentUser();
+        },
         items: const [
           PlantNavItem(icon: Icons.contacts_outlined, selectedIcon: Icons.contacts, label: 'Контакты'),
           PlantNavItem(icon: Icons.call_outlined, selectedIcon: Icons.call, label: 'Звонки'),
@@ -450,50 +454,38 @@ class _ContactsList extends StatelessWidget {
   }
 }
 
-class _CallsList extends StatelessWidget {
-  const _CallsList({required this.chats});
-
-  final List<PlantChat> chats;
+class _CallsComingSoon extends StatelessWidget {
+  const _CallsComingSoon();
 
   @override
   Widget build(BuildContext context) {
-    final data = PlantDataService.instance;
-    if (chats.isEmpty) {
-      return Center(
-        child: Text(
-          'История звонков пока пустая',
-          style: PlantText.body(color: PlantColors.forest, weight: FontWeight.w700),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 84,
+              height: 84,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: PlantColors.brandWash,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.call_rounded, size: 38, color: PlantColors.brand),
+            ),
+            const SizedBox(height: 18),
+            Text('Звонки в разработке', style: PlantText.title(size: 19), textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(
+              'Скоро здесь появятся аудио- и видеозвонки.',
+              style: PlantText.body(size: 14.5, color: PlantColors.muted),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
-      );
-    }
-
-    final items = chats.where((chat) => chat.isGroup || chat.otherUserId(data.currentUserId!) != null).toList();
-
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 90),
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
-      itemBuilder: (context, index) {
-        final chat = items[index];
-        final isGroup = chat.isGroup;
-        final otherId = chat.otherUserId(data.currentUserId!);
-        final user = otherId == null ? null : data.getUserById(otherId);
-        final last = chat.lastMessage;
-        return FadeSlideIn(
-          index: index,
-          child: _GlassListTile(
-            avatar: isGroup
-                ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 25)
-                : PlantAvatar.forUser(user, radius: 25),
-            title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
-            subtitle: isGroup ? 'Групповой чат' : '@${user?.tag ?? ''}',
-            badge: isGroup ? null : user?.rank,
-            trailing: last == null
-                ? const Icon(Icons.call_missed_rounded, color: PlantColors.danger)
-                : const Icon(Icons.call_received_rounded, color: PlantColors.accent),
-          ),
-        );
-      },
+      ),
     );
   }
 }
@@ -514,6 +506,8 @@ class _ProfileTabState extends State<_ProfileTab> {
   void initState() {
     super.initState();
     _hidePhone = PlantDataService.instance.currentUser?.hidePhone ?? false;
+    // Профиль мог открыться сразу после входа — тянем актуальные монеты.
+    PlantDataService.instance.refreshCurrentUser();
   }
 
   @override
