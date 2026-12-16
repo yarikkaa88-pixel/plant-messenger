@@ -13,6 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { getSettings, saveSettings, releaseToJson, RELEASE_FIELDS } = require('./app_settings');
+const webPush = require('./web_push');
 const { pushStatus, sendTestPush } = require('./push');
 
 const SESSION_COOKIE = 'plant_admin';
@@ -89,7 +90,7 @@ async function remoteSize(url) {
   }
 }
 
-function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBanned }) {
+function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBanned, publicBaseUrl }) {
   const router = express.Router();
 
   const loginLimiter = rateLimit({
@@ -195,7 +196,9 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBann
   });
 
   router.get('/push/status', adminAuth, async (_req, res) => {
-    res.json(await pushStatus().catch(() => ({ configured: false, tokens: 0 })));
+    const fcm = await pushStatus().catch(() => ({ configured: false, tokens: 0 }));
+    const web = await webPush.webPushStatus(db).catch(() => ({ subscriptions: 0 }));
+    res.json({ ...fcm, web });
   });
 
   /// Проверка push: отправляет уведомление на устройства пользователя с
@@ -211,7 +214,10 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBann
       console.error('push test failed:', e.message);
       return { configured: true, sent: 0, total: 0, error: e.message };
     });
-    res.json({ ...result, tag: user.tag });
+    const web = await webPush
+      .sendTestWebPush(db, user.id, publicBaseUrl)
+      .catch((e) => ({ sent: 0, total: 0, error: e.message }));
+    res.json({ ...result, web, tag: user.tag });
   });
 
   router.get('/users', adminAuth, async (req, res) => {

@@ -25,6 +25,7 @@ const {
   markOffline,
 } = require('./db');
 const { saveToken, removeToken, sendMessagePush, sendChannelPostPush } = require('./push');
+const webPush = require('./web_push');
 const { createAdminRouter, seedAdmin } = require('./admin');
 const { createAppSiteRouter } = require('./app_site');
 
@@ -338,6 +339,7 @@ app.use(
     supabaseBucket: SUPABASE_BUCKET,
     jwtSecret: JWT_SECRET,
     onUserBanned: handleBanChange,
+    publicBaseUrl: PUBLIC_BASE_URL,
   })
 );
 
@@ -505,6 +507,33 @@ app.delete('/api/push/register', authMiddleware, async (req, res) => {
   res.json({ ok: true });
 });
 
+/// Публичный VAPID-ключ: браузеру он нужен до входа в аккаунт, чтобы создать
+/// подписку на уведомления.
+app.get('/api/push/web/key', async (_req, res) => {
+  try {
+    res.json({ publicKey: await webPush.publicKey(db, PUBLIC_BASE_URL) });
+  } catch (error) {
+    console.error('web push key failed:', error.message);
+    res.status(500).json({ error: 'web_push_unavailable' });
+  }
+});
+
+/// Подписка браузера (веб-версия в Safari на iOS — единственный способ
+/// получить уведомления без Apple Developer Program).
+app.post('/api/push/web/subscribe', authMiddleware, async (req, res) => {
+  try {
+    await webPush.saveSubscription(db, req.user.userId, req.body?.subscription);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message === 'invalid_subscription' ? 'invalid_subscription' : 'subscribe_failed' });
+  }
+});
+
+app.delete('/api/push/web/subscribe', authMiddleware, async (req, res) => {
+  await webPush.removeSubscription(db, req.body?.endpoint);
+  res.json({ ok: true });
+});
+
 app.get('/api/chats', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
   const memberships = await db.chatParticipant.findMany({
@@ -657,6 +686,20 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
     isGroup: !chat?.name && chat?.participants?.length > 2,
     groupName: chat?.name || null,
   }).catch((e) => console.error('push failed:', e.message));
+
+  // Дублируем в веб-версию: у iOS нет нативных пушей без Apple Developer,
+  // зато есть push для сайта, добавленного на экран «Домой».
+  webPush
+    .sendMessageWebPush(db, {
+      chatId,
+      senderId: userId,
+      senderName,
+      preview,
+      isGroup: !chat?.name && chat?.participants?.length > 2,
+      groupName: chat?.name || null,
+      subject: PUBLIC_BASE_URL,
+    })
+    .catch((e) => console.error('web push failed:', e.message));
 
   res.status(201).json(json);
 });
@@ -1295,6 +1338,7 @@ async function start() {
   } catch (err) {
     console.error('Schema update failed:', err.message);
   }
+  await webPush.ensureTable(db).catch((err) => console.error('Web push table failed:', err.message));
   await seedAdmin(db).catch((err) => console.error('Admin seed failed:', err.message));
   // Сначала создаём бота (его не удаляем)
   await seedDemoUsers();

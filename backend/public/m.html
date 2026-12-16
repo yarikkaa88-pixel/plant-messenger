@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>PLANT — веб-версия</title>
+    <meta name="description" content="PLANT в браузере: переписка и уведомления без установки из App Store." />
+    <meta name="theme-color" content="#0e7c4a" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="PLANT" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/site.css" />
+    <link rel="stylesheet" href="/assets/m.css" />
+  </head>
+  <body class="m">
+    <header class="m-topbar">
+      <button class="m-back" id="back-btn" type="button" hidden aria-label="Назад">‹</button>
+      <div class="m-title">
+        <strong id="title">PLANT</strong>
+        <small id="subtitle">веб-версия</small>
+      </div>
+      <button class="m-icon-btn" id="bell-btn" type="button" aria-label="Уведомления">🔔</button>
+    </header>
+
+    <main class="m-main">
+      <section id="auth-view" class="m-view">
+        <h1>Вход в PLANT</h1>
+        <p class="m-hint">
+          Веб-версия нужна для уведомлений на iPhone: здесь push работает без App Store и Apple
+          Developer Program.
+        </p>
+        <form id="login-form" class="m-form">
+          <label>Тег<input id="login-tag" name="tag" autocomplete="username" placeholder="mryonk" required /></label>
+          <label>Пароль<input id="login-password" name="password" type="password" autocomplete="current-password" required /></label>
+          <button class="btn btn-primary" type="submit">Войти</button>
+        </form>
+        <p class="m-hint m-small">Нет аккаунта? Зарегистрируйтесь в приложении, здесь только вход.</p>
+      </section>
+
+      <section id="chats-view" class="m-view" hidden>
+        <div id="notify-slot"></div>
+        <ul class="m-chats" id="chats-list"></ul>
+        <p class="m-empty" id="chats-empty" hidden>Пока нет чатов. Напишите кому-нибудь в приложении.</p>
+      </section>
+
+      <section id="chat-view" class="m-view m-chat" hidden>
+        <div class="m-messages" id="messages"></div>
+        <form class="m-compose" id="compose-form">
+          <input id="compose-input" placeholder="Сообщение" autocomplete="off" />
+          <button class="btn btn-primary" type="submit">➤</button>
+        </form>
+      </section>
+    </main>
+
+    <div class="m-toast" id="toast" hidden></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/assets/m.js"></script>
+  </body>
+</html>
