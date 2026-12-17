@@ -131,6 +131,11 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   в GitHub Release и зарегистрировать сборку ссылкой: поле `url`, хранилище `url`,
   `/api/app/download/:platform` отдаёт 302 на неё.
 - Версия живёт в двух местах: `pubspec.yaml` и `lib/config/app_version.dart` — менять вместе.
+- Лимиты имени и тега заданы дважды: `backend/user_rules.js` (проверяет сервер)
+  и `lib/config/user_limits.dart` (maxLength в полях) — менять вместе.
+- Удаление аккаунта: `DELETE /api/auth/me` для себя и `DELETE /api/admin/users/:id`
+  для панели, обе дороги ведут в `backend/accounts.js`. Каскад схемы убирает
+  сообщения и подписки, отдельно удаляются личные чаты без собеседника.
 - Порядок публикации: пуш в `main` и `deploy` → CI собирает APK/IPA → файлы в GitHub Release
   → регистрация ссылкой в админке (`POST /api/admin/releases`, поле `url`) → только потом
   `minVersion` и `forceUpdate`, и последним шагом снятие обслуживания. Иначе человек попадает

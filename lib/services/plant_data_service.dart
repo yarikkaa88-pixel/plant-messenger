@@ -100,6 +100,7 @@ class PlantDataService extends ChangeNotifier {
     _banSub ??= RealtimeService.instance.banned.listen(_handleBanned);
     _chatDeletedSub ??= RealtimeService.instance.chatDeleted.listen(_handleChatDeleted);
     ApiClient.onAccountBanned = _handleBanned;
+    ApiClient.onAccountDeleted = _handleAccountDeleted;
   }
 
   void _handleChatDeleted(String chatId) {
@@ -115,6 +116,12 @@ class PlantDataService extends ChangeNotifier {
     _bannedReason = reason;
     unawaited(clearSession(keepBanReason: true));
     notifyListeners();
+  }
+
+  /// Аккаунта больше нет — молча выходим, экран входа разберётся сам.
+  void _handleAccountDeleted() {
+    if (_currentUser == null) return;
+    unawaited(clearSession());
   }
 
   void clearBanReason() {

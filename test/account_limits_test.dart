@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_application_1/services/api_client.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:flutter_application_1/config/user_limits.dart';
 import 'package:flutter_application_1/screens/register_screen.dart';
 import 'package:flutter_application_1/widgets/delete_account_dialog.dart';
@@ -57,6 +62,23 @@ void main() {
   });
 
   group('удаление аккаунта', () {
+    test('ответ account_deleted просит клиент выйти', () async {
+      var loggedOut = false;
+      ApiClient.onAccountDeleted = () => loggedOut = true;
+
+      final client = ApiClient(
+        client: MockClient((request) async => http.Response(
+              jsonEncode({'error': 'account_deleted'}),
+              401,
+            )),
+      );
+      client.setToken('живой-до-удаления');
+
+      await expectLater(client.getJson('/api/auth/me'), throwsA(isA<ApiException>()));
+      expect(loggedOut, isTrue);
+      ApiClient.onAccountDeleted = null;
+    });
+
     testWidgets('подтверждение возвращает true', (tester) async {
       var result = false;
       await tester.pumpWidget(

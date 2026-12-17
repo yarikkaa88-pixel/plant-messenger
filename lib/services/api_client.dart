@@ -24,6 +24,10 @@ class ApiClient {
   /// должно показать причину и выйти, даже если запрос шёл из глубины экранов.
   static void Function(String reason)? onAccountBanned;
 
+  /// Аккаунт удалили из панели, пока приложение работало: токен больше не
+  /// годится, клиенту остаётся выйти на экран входа.
+  static void Function()? onAccountDeleted;
+
   final http.Client _client;
   String? _token;
   String? _resolvedBaseUrl;
@@ -181,6 +185,10 @@ class ApiClient {
   /// Блокировку аккаунта сервер помечает кодом `banned` и присылает причину
   /// в `message`; у бана в канале причины нет — его не путаем с баном аккаунта.
   void _notifyBanned(String? code, String? message) {
+    if (code == 'account_deleted') {
+      onAccountDeleted?.call();
+      return;
+    }
     if (code != 'banned' || message == null) return;
     onAccountBanned?.call(message);
   }
