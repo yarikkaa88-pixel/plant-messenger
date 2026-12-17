@@ -1413,7 +1413,14 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'internal_error' });
 });
 
-const { execSync } = require('child_process');
+const { execFile } = require('child_process');
+
+/// Миграции запускаем асинхронно: execSync заблокировал бы event loop, и
+/// health-check Render не получил бы ответа, пока Prisma ждёт базу.
+const runShell = (command) =>
+  new Promise((resolve, reject) => {
+    execFile('sh', ['-c', command], { stdio: 'inherit' }, (err) => (err ? reject(err) : resolve()));
+  });
 
 /// На бесплатном Render контейнер поднимается с нуля на каждый холодный старт,
 /// поэтому лишние секунды на запуск Prisma CLI видны пользователю. Если все
@@ -1430,7 +1437,7 @@ async function migrationsUpToDate() {
   return local.length === applied.length && local.every((name, i) => name === applied[i]);
 }
 
-async function start() {
+async function prepareDatabase() {
   let needMigrations = true;
   try {
     needMigrations = !(await migrationsUpToDate());
@@ -1439,11 +1446,7 @@ async function start() {
   }
   if (needMigrations) {
     console.log('Running migrations...');
-    try {
-      execSync(`npx prisma migrate deploy`, { stdio: 'inherit' });
-    } catch (err) {
-      console.error('Migration warning:', err.message);
-    }
+    await runShell('npx prisma migrate deploy');
   } else {
     console.log('Migrations already applied');
   }
@@ -1513,10 +1516,31 @@ async function start() {
   await seedAdmin(db).catch((err) => console.error('Admin seed failed:', err.message));
   // Сначала создаём бота (его не удаляем)
   await seedDemoUsers();
+}
+
+/// База может быть недоступна: у Neon кончается квота, у сети бывают провалы.
+/// Порт открываем сразу, а подготовку базы повторяем в фоне — иначе одна
+/// недоступность БД роняет весь API и он не оживает сам, когда база вернётся.
+async function prepareDatabaseWithRetry() {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await prepareDatabase();
+      console.log('Database ready');
+      return;
+    } catch (err) {
+      const delay = Math.min(15_000 * 2 ** Math.min(attempt - 1, 5), 300_000);
+      console.error(`Database not ready (attempt ${attempt}): ${err.message}. Retry in ${Math.round(delay / 1000)}s`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function start() {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`PLANT API: ${PUBLIC_BASE_URL}`);
     console.log(`Health: ${PUBLIC_BASE_URL}/api/health`);
   });
+  prepareDatabaseWithRetry();
 }
 
 start().catch((err) => {

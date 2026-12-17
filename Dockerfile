@@ -14,5 +14,6 @@ COPY backend/ .
 
 EXPOSE 3000
 
-# Apply committed migrations on every deploy, then start the API.
-CMD ["sh", "-c", "npx prisma migrate deploy && node server.js"]
+# Миграции выполняет сам сервер при старте и повторяет их, если база недоступна:
+# падение migrate не должно превращаться в отказ всего сервиса.
+CMD ["node", "server.js"]
