@@ -131,6 +131,10 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   в GitHub Release и зарегистрировать сборку ссылкой: поле `url`, хранилище `url`,
   `/api/app/download/:platform` отдаёт 302 на неё.
 - Версия живёт в двух местах: `pubspec.yaml` и `lib/config/app_version.dart` — менять вместе.
+- Порядок публикации: пуш в `main` и `deploy` → CI собирает APK/IPA → файлы в GitHub Release
+  → регистрация ссылкой в админке (`POST /api/admin/releases`, поле `url`) → только потом
+  `minVersion` и `forceUpdate`, и последним шагом снятие обслуживания. Иначе человек попадает
+  на экран «обновитесь», а скачивать ещё нечего.
 
 ## Веб-версия и уведомления на iOS
 - `/m` — веб-мессенджер (PWA): `backend/public/m.html`, `assets/m.js`, `assets/m.css`,
