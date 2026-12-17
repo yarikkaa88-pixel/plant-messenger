@@ -68,6 +68,8 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   Прямые чаты удалять нельзя — вернётся `not_a_group`.
 - Каналы: в подписчики можно добавить только того, с кем есть переписка в обе стороны
   (`hasCorrespondence`), список кандидатов — `GET /api/channels/:id/member-candidates`.
+- Группы: то же правило. Кандидаты — `GET /api/users/contacts`, сервер проверяет
+  `hasCorrespondence` и при создании группы, и при добавлении участника.
 - Обслуживание: клиент перечитывает `/api/app/config` раз в минуту и при возврате в приложение,
   экран накрывает и уже открытые экраны (`popUntil` в `main.dart`).
 

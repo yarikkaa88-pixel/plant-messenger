@@ -304,16 +304,32 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
   }
 
   Future<void> _addMember() async {
+    // В группу, как и в канал, можно добавить только тех, с кем уже была
+    // переписка: список кандидатов приходит с сервера.
+    List<PlantUser> candidates = const [];
+    if (widget.isGroup) {
+      try {
+        candidates = await _data.fetchContactCandidates();
+      } catch (e) {
+        _showError(e);
+        return;
+      }
+    }
     final user = await _pickUser(
       title: widget.isGroup ? 'Добавить участника' : 'Добавить подписчика',
       excludeIds: {..._memberIds, _data.currentUserId ?? ''},
-      hint: widget.isGroup ? null : 'Только те, с кем уже есть переписка',
+      hint: 'Только те, с кем уже есть переписка',
       source: widget.isGroup
-          ? null
-          : (query) async {
-              final candidates = await _data.fetchChannelMemberCandidates(widget.channelId!);
+          ? (query) async {
               final q = query.trim().toLowerCase();
               return candidates
+                  .where((u) => u.nickname.toLowerCase().contains(q) || u.tag.toLowerCase().contains(q))
+                  .toList();
+            }
+          : (query) async {
+              final found = await _data.fetchChannelMemberCandidates(widget.channelId!);
+              final q = query.trim().toLowerCase();
+              return found
                   .where((u) => u.nickname.toLowerCase().contains(q) || u.tag.toLowerCase().contains(q))
                   .toList();
             },

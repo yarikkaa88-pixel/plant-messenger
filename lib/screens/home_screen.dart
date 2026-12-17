@@ -315,7 +315,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = TextEditingController();
     final query = TextEditingController();
     final selected = <String>{};
-    var users = <PlantUser>[];
+
+    // В группу, как и в канал, добавляются только собеседники: список
+    // кандидатов приходит с сервера, дальше фильтруем его на месте.
+    List<PlantUser> candidates;
+    try {
+      candidates = await PlantDataService.instance.fetchContactCandidates();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка: $e', style: GoogleFonts.nunito()), backgroundColor: Colors.red),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+
+    var users = candidates;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -332,33 +347,53 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 TextField(
                   controller: query,
-                  decoration: const InputDecoration(labelText: 'Добавить участников'),
-                  onChanged: (v) async {
-                    final found = await PlantDataService.instance.searchUsers(v);
-                    if (ctx.mounted) setState(() => users = found);
+                  decoration: const InputDecoration(
+                    labelText: 'Добавить участников',
+                    helperText: 'Только те, с кем уже есть переписка',
+                  ),
+                  onChanged: (v) {
+                    final q = v.trim().toLowerCase();
+                    setState(
+                      () => users = q.isEmpty
+                          ? candidates
+                          : candidates
+                                .where((u) => u.nickname.toLowerCase().contains(q) || u.tag.toLowerCase().contains(q))
+                                .toList(),
+                    );
                   },
                 ),
                 SizedBox(
                   height: 180,
-                  child: ListView(
-                    children: users
-                        .map(
-                          (u) => CheckboxListTile(
-                            value: selected.contains(u.id),
-                            title: Text(u.nickname),
-                            onChanged: (v) {
-                              setState(() {
-                                if (v == true) {
-                                  selected.add(u.id);
-                                } else {
-                                  selected.remove(u.id);
-                                }
-                              });
-                            },
+                  child: users.isEmpty
+                      ? Center(
+                          child: Text(
+                            candidates.isEmpty
+                                ? 'Сначала напишите кому-нибудь —\nдобавлять в группу можно только собеседников'
+                                : 'Никого не найдено',
+                            textAlign: TextAlign.center,
+                            style: PlantText.caption(size: 13),
                           ),
                         )
-                        .toList(),
-                  ),
+                      : ListView(
+                          children: users
+                              .map(
+                                (u) => CheckboxListTile(
+                                  value: selected.contains(u.id),
+                                  title: Text(u.nickname),
+                                  subtitle: Text('@${u.tag}'),
+                                  onChanged: (v) {
+                                    setState(() {
+                                      if (v == true) {
+                                        selected.add(u.id);
+                                      } else {
+                                        selected.remove(u.id);
+                                      }
+                                    });
+                                  },
+                                ),
+                              )
+                              .toList(),
+                        ),
                 ),
               ],
             ),
@@ -820,6 +855,7 @@ class _ChatsList extends StatelessWidget {
     final data = PlantDataService.instance;
 
     if (chats.isEmpty) {
+      final failed = data.lastError != null;
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -829,13 +865,17 @@ class _ChatsList extends StatelessWidget {
               height: 76,
               alignment: Alignment.center,
               decoration: const BoxDecoration(shape: BoxShape.circle, color: PlantColors.brandWash),
-              child: const Icon(Icons.chat_bubble_outline_rounded, size: 34, color: PlantColors.brand),
+              child: Icon(
+                failed ? Icons.cloud_off_rounded : Icons.chat_bubble_outline_rounded,
+                size: 34,
+                color: PlantColors.brand,
+              ),
             ),
             const SizedBox(height: 16),
-            Text('Нет чатов', style: PlantText.title(size: 18)),
+            Text(failed ? 'Не удалось загрузить чаты' : 'Нет чатов', style: PlantText.title(size: 18)),
             const SizedBox(height: 8),
             Text(
-              'Найдите человека по нику\nили номеру телефона',
+              failed ? 'Сервер не ответил. Попробуйте ещё раз.' : 'Найдите человека по нику\nили номеру телефона',
               textAlign: TextAlign.center,
               style: PlantText.caption(size: 14),
             ),
@@ -843,11 +883,15 @@ class _ChatsList extends StatelessWidget {
             SizedBox(
               width: 220,
               child: PlantButton(
-                label: 'Найти человека',
-                icon: Icons.search_rounded,
+                label: failed ? 'Повторить' : 'Найти человека',
+                icon: failed ? Icons.refresh_rounded : Icons.search_rounded,
                 height: 50,
                 onPressed: () {
-                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchPeopleScreen()));
+                  if (failed) {
+                    data.refreshAll();
+                  } else {
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchPeopleScreen()));
+                  }
                 },
               ),
             ),
@@ -856,40 +900,39 @@ class _ChatsList extends StatelessWidget {
       );
     }
 
-    final visible = chats.where((chat) {
-      if (chat.participantIds.length > 2) return true;
-      final otherId = chat.otherUserId(data.currentUserId!);
-      return otherId != null && data.getUserById(otherId) != null;
-    }).toList();
-
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 90),
-      itemCount: visible.length,
-      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
-      itemBuilder: (context, index) {
-        final chat = visible[index];
-        final isGroup = chat.participantIds.length > 2;
-        final otherId = isGroup ? null : chat.otherUserId(data.currentUserId!);
-        final user = otherId == null ? null : data.getUserById(otherId);
-        final last = chat.lastMessage;
-        return FadeSlideIn(
-          index: index,
-          child: _GlassListTile(
-            avatar: isGroup
-                ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
-                : PlantAvatar.forUser(user, radius: 27),
-            title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? ''),
-            subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
-            badge: isGroup ? null : user?.rank,
-            trailing: last == null
-                ? null
-                : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
-            },
-          ),
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: data.refreshAll,
+      color: PlantColors.brand,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 90),
+        itemCount: chats.length,
+        separatorBuilder: (_, __) => const _ListDivider(indent: 72),
+        itemBuilder: (context, index) {
+          final chat = chats[index];
+          final isGroup = chat.participantIds.length > 2;
+          final otherId = isGroup ? null : chat.otherUserId(data.currentUserId ?? '');
+          final user = otherId == null ? null : data.getUserById(otherId);
+          final last = chat.lastMessage;
+          return FadeSlideIn(
+            index: index,
+            child: _GlassListTile(
+              avatar: isGroup
+                  ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
+                  : PlantAvatar.forUser(user, radius: 27),
+              title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
+              subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
+              badge: isGroup ? null : user?.rank,
+              trailing: last == null
+                  ? null
+                  : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),
+              onTap: () {
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

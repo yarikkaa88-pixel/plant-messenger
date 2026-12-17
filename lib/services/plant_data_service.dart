@@ -208,6 +208,24 @@ class PlantDataService extends ChangeNotifier {
     final list = await _api.getJsonList('/api/chats');
     _chats = list.map((e) => _chatFromApi(e as Map<String, dynamic>)).toList();
     notifyListeners();
+    unawaited(_loadMissingChatUsers());
+  }
+
+  /// Ответ /api/chats может прийти без профиля собеседника (например, после
+  /// перезахода). Догружаем такие профили отдельно, чтобы чат не остался
+  /// без имени.
+  Future<void> _loadMissingChatUsers() async {
+    final me = currentUserId;
+    if (me == null) return;
+    final missing = <String>{};
+    for (final chat in _chats) {
+      if (chat.participantIds.length > 2) continue;
+      final otherId = chat.otherUserId(me);
+      if (otherId != null && !_userCache.containsKey(otherId)) missing.add(otherId);
+    }
+    if (missing.isEmpty) return;
+    await Future.wait(missing.map((id) => fetchUserById(id, force: true)));
+    notifyListeners();
   }
 
   Future<void> refreshChannels() async {
@@ -513,6 +531,17 @@ class PlantDataService extends ChangeNotifier {
   /// переписка в обе стороны.
   Future<List<PlantUser>> fetchChannelMemberCandidates(String channelId) async {
     final list = await _api.getJsonList('/api/channels/$channelId/member-candidates');
+    return list.map((e) {
+      final user = PlantUser.fromJson(e as Map<String, dynamic>);
+      _userCache[user.id] = user;
+      return user;
+    }).toList();
+  }
+
+  /// Люди, с которыми уже была переписка. Только их можно добавить
+  /// в группу — так же, как в канал.
+  Future<List<PlantUser>> fetchContactCandidates() async {
+    final list = await _api.getJsonList('/api/users/contacts');
     return list.map((e) {
       final user = PlantUser.fromJson(e as Map<String, dynamic>);
       _userCache[user.id] = user;

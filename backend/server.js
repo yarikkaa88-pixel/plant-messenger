@@ -276,6 +276,32 @@ async function hasCorrespondence(firstId, secondId) {
   return Boolean(row?.outgoing && row?.incoming);
 }
 
+/// Люди, с которыми у пользователя уже есть переписка в обе стороны.
+/// Из них собираются подписчики канала и участники группы: добавить
+/// случайного человека по тегу нельзя.
+async function contactCandidates(userId) {
+  return db.$queryRawUnsafe(
+    `SELECT u.id, u.nickname, u.tag, u.phone, u.avatar_color AS "avatarColor",
+            u.avatar_path AS "avatarPath", u.hide_phone AS "hidePhone", u.coins,
+            u.rank, u.is_banned AS "isBanned"
+       FROM users u
+      WHERE u.id <> $1
+        AND EXISTS (
+          SELECT 1 FROM messages m
+           WHERE m.sender_id = $1
+             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = u.id)
+        )
+        AND EXISTS (
+          SELECT 1 FROM messages m
+           WHERE m.sender_id = u.id
+             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = $1)
+        )
+      ORDER BY u.nickname
+      LIMIT 200`,
+    userId
+  );
+}
+
 /// Администратор платформы — тот, чей тег совпадает с логином в админ-панели.
 async function isPlatformAdmin(userId) {
   try {
@@ -864,6 +890,11 @@ app.post('/api/chats/group', authMiddleware, async (req, res) => {
   if (!name || uniqueIds.length < 3) return res.status(400).json({ error: 'group_requires_three_users' });
   const users = await db.user.findMany({ where: { id: { in: uniqueIds } }, select: { id: true } });
   if (users.length !== uniqueIds.length) return res.status(404).json({ error: 'user_not_found' });
+  // В группу, как и в канал, попадают только те, с кем уже была переписка.
+  for (const id of uniqueIds) {
+    if (id === userId) continue;
+    if (!(await hasCorrespondence(userId, id))) return res.status(403).json({ error: 'no_correspondence' });
+  }
   const chat = await db.chat.create({ data: { name, ownerId: userId, participants: { create: uniqueIds.map((id) => ({ userId: id })) }, admins: { create: { userId } } } });
   res.status(201).json({ id: chat.id, name, ownerId: userId, avatarPath: null, adminIds: [userId], participantIds: uniqueIds, messages: [] });
 });
@@ -909,6 +940,9 @@ app.post('/api/chats/:id/members', authMiddleware, async (req, res) => {
   const newMemberId = req.body.userId;
   if (!newMemberId || !(await db.user.findUnique({ where: { id: newMemberId } }))) {
     return res.status(400).json({ error: 'invalid_user' });
+  }
+  if (!(await hasCorrespondence(userId, newMemberId))) {
+    return res.status(403).json({ error: 'no_correspondence' });
   }
   if (chat.participants.some((p) => p.userId === newMemberId)) return res.json({ ok: true });
   await db.chatParticipant.create({ data: { chatId: chat.id, userId: newMemberId } });
@@ -1013,26 +1047,14 @@ app.get('/api/channels/:id/member-candidates', authMiddleware, async (req, res) 
   const { channel, isModerator } = await getChannelModerator(req.params.id, req.user.userId);
   if (!channel) return res.status(404).json({ error: 'not_found' });
   if (!isModerator) return res.status(403).json({ error: 'forbidden' });
-  const rows = await db.$queryRawUnsafe(
-    `SELECT u.id, u.nickname, u.tag, u.phone, u.avatar_color AS "avatarColor",
-            u.avatar_path AS "avatarPath", u.hide_phone AS "hidePhone", u.coins,
-            u.rank, u.is_banned AS "isBanned"
-       FROM users u
-      WHERE u.id <> $1
-        AND EXISTS (
-          SELECT 1 FROM messages m
-           WHERE m.sender_id = $1
-             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = u.id)
-        )
-        AND EXISTS (
-          SELECT 1 FROM messages m
-           WHERE m.sender_id = u.id
-             AND m.chat_id IN (SELECT chat_id FROM chat_participants WHERE user_id = $1)
-        )
-      ORDER BY u.nickname
-      LIMIT 200`,
-    req.user.userId
-  );
+  const rows = await contactCandidates(req.user.userId);
+  res.json(rows.map(userToJson));
+});
+
+/// Кого можно добавить в группу: тот же набор, что и для канала — только
+/// собеседники, с которыми уже была переписка.
+app.get('/api/users/contacts', authMiddleware, async (req, res) => {
+  const rows = await contactCandidates(req.user.userId);
   res.json(rows.map(userToJson));
 });
 

@@ -78,15 +78,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   PlantDataService get _data => PlantDataService.instance;
 
+  /// Список сообщений перевёрнут (`reverse: true`), поэтому «низ» чата —
+  /// это начало списка, а не его конец.
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.minScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
     });
   }
 
