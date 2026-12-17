@@ -232,6 +232,8 @@ async function loadOlderMessages() {
 
 function renderMessages() {
   const box = $('messages');
+  const chat = state.chats.find((row) => row.id === state.chatId);
+  const isGroup = (chat?.participantIds?.length || 0) > 2 || Boolean(chat?.name);
   const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = '';
   if (state.hasMoreMessages) {
@@ -245,6 +247,14 @@ function renderMessages() {
   for (const message of state.messages) {
     const bubble = document.createElement('div');
     bubble.className = `m-msg${message.isMine ? ' mine' : ''}`;
+
+    // В группе по тексту не понять, кто написал: подписываем чужие сообщения.
+    if (isGroup && !message.isMine && message.sender?.nickname) {
+      const author = document.createElement('span');
+      author.className = 'm-msg-author';
+      author.textContent = message.sender.nickname;
+      bubble.append(author);
+    }
 
     if (message.type === 'photo') {
       const image = document.createElement('img');

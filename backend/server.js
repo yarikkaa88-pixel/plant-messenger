@@ -11,6 +11,7 @@ const fs = require('fs');
 const http = require('http');
 const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
+const { isDirectChat } = require('./chat_rules');
 const { createClient } = require('@supabase/supabase-js');
 const ws = require('ws');
 const Sentry = require('@sentry/node');
@@ -230,11 +231,27 @@ async function saveMedia(file, { maxSide = PHOTO_MAX_SIDE } = {}) {
   };
 }
 
+/// Автор нужен в самом сообщении: в группе по одному senderId не понять,
+/// кто написал, а дёргать /api/users/:id на каждый пузырь — лишние запросы.
+const MESSAGE_SENDER_SELECT = { id: true, nickname: true, tag: true, avatarPath: true, avatarColor: true };
+
+function senderToJson(sender) {
+  if (!sender) return null;
+  return {
+    id: sender.id,
+    nickname: sender.nickname,
+    tag: sender.tag,
+    avatarPath: mediaUrl(sender.avatarPath, 'user', sender.id),
+    avatarColor: sender.avatarColor,
+  };
+}
+
 function messageToJson(row, currentUserId) {
   return {
     id: row.id,
     chatId: row.chatId,
     senderId: row.senderId,
+    sender: senderToJson(row.sender),
     type: row.type,
     content: mediaUrl(row.content, 'message', row.id),
     fileName: row.fileName,
@@ -607,7 +624,11 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
           participants: { include: { user: true } },
           admins: true,
           _count: { select: { messages: true } },
-          messages: { orderBy: { sentAt: 'desc' }, take: MESSAGES_PAGE_SIZE },
+          messages: {
+            orderBy: { sentAt: 'desc' },
+            take: MESSAGES_PAGE_SIZE,
+            include: { sender: { select: MESSAGE_SENDER_SELECT } },
+          },
         },
       },
     },
@@ -639,15 +660,26 @@ app.post('/api/chats', authMiddleware, async (req, res) => {
   if (!otherUserId || otherUserId === userId) return res.status(400).json({ error: 'invalid_user' });
   if (!(await db.user.findUnique({ where: { id: otherUserId } }))) return res.status(404).json({ error: 'user_not_found' });
 
-  const existing = await db.chat.findFirst({
+  // Личная переписка — это ровно два участника. Раньше хватало «оба состоят
+  // в чате», и поиск сокурсника из общей группы открывал саму группу.
+  const candidates = await db.chat.findMany({
     where: {
       AND: [
         { participants: { some: { userId } } },
         { participants: { some: { userId: otherUserId } } },
       ],
     },
+    include: { participants: { select: { userId: true } } },
   });
-  if (existing) return res.json({ id: existing.id, participantIds: [userId, otherUserId], ownerId: existing.ownerId, adminIds: [] });
+  const existing = candidates.find(isDirectChat);
+  if (existing) {
+    return res.json({
+      id: existing.id,
+      participantIds: existing.participants.map((p) => p.userId),
+      ownerId: existing.ownerId,
+      adminIds: [],
+    });
+  }
 
   const chat = await db.chat.create({
     data: {
@@ -668,7 +700,11 @@ app.get('/api/chats/:id', authMiddleware, async (req, res) => {
       participants: true,
       admins: true,
       _count: { select: { messages: true } },
-      messages: { orderBy: { sentAt: 'desc' }, take: MESSAGES_PAGE_SIZE },
+      messages: {
+        orderBy: { sentAt: 'desc' },
+        take: MESSAGES_PAGE_SIZE,
+        include: { sender: { select: MESSAGE_SENDER_SELECT } },
+      },
     },
   });
   if (!chat) return res.status(404).json({ error: 'not_found' });
@@ -704,6 +740,7 @@ app.get('/api/chats/:id/messages', authMiddleware, async (req, res) => {
     where,
     orderBy: { sentAt: 'desc' },
     take: limit + 1,
+    include: { sender: { select: MESSAGE_SENDER_SELECT } },
   });
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit).reverse();
@@ -732,6 +769,7 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
         sentAt: { gte: new Date(Date.now() - 3000) },
       },
       orderBy: { sentAt: 'desc' },
+      include: { sender: { select: MESSAGE_SENDER_SELECT } },
     });
     if (recent) return res.status(200).json(messageToJson(recent, userId));
   }
@@ -744,6 +782,7 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
       content: payload.content,
       fileName: payload.fileName,
     },
+    include: { sender: { select: MESSAGE_SENDER_SELECT } },
   });
   const json = messageToJson(row, userId);
   const sender = await getUserById(userId);
@@ -779,7 +818,7 @@ app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async
     senderId: userId,
     senderName,
     preview,
-    isGroup: !chat?.name && chat?.participants?.length > 2,
+    isGroup: Boolean(chat?.name) || (chat?.participants?.length || 0) > 2,
     groupName: chat?.name || null,
   }).catch((e) => console.error('push failed:', e.message));
 
@@ -808,7 +847,11 @@ app.put('/api/chats/:chatId/messages/:messageId', authMiddleware, async (req, re
   if (row.senderId !== userId) return res.status(403).json({ error: 'forbidden' });
   const { content } = req.body;
   if (!content?.trim()) return res.status(400).json({ error: 'empty_content' });
-  const updated = await db.message.update({ where: { id: messageId }, data: { content: content.trim() } });
+  const updated = await db.message.update({
+    where: { id: messageId },
+    data: { content: content.trim() },
+    include: { sender: { select: MESSAGE_SENDER_SELECT } },
+  });
   const json = messageToJson(updated, userId);
   io.to(`chat:${chatId}`).emit('message:updated', json);
   res.json(json);

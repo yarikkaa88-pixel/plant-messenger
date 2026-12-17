@@ -9,6 +9,7 @@ import '../services/media_url.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
+import 'plant_avatar.dart';
 import 'plant_glass.dart';
 
 /// Пузырь сообщения.
@@ -20,6 +21,7 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     required this.isMine,
+    this.showAuthor = false,
     this.onDelete,
     this.onEdit,
     this.animateIn = false,
@@ -27,6 +29,10 @@ class MessageBubble extends StatelessWidget {
 
   final PlantMessage message;
   final bool isMine;
+
+  /// Подписывать входящие именем автора — нужно только в группах: в личной
+  /// переписке подписывать нечего, собеседник и так один.
+  final bool showAuthor;
 
   /// Появление со сдвигом — только для свежего сообщения. Иначе пузыри
   /// мигали бы каждый раз, когда список пересобирается или прокручивается.
@@ -111,11 +117,42 @@ class MessageBubble extends StatelessWidget {
         ),
     );
 
-    if (!animateIn) return bubble;
+    final author = message.sender;
+    final withAuthor = !showAuthor || isMine || author == null ? bubble : _withAuthorName(bubble, author);
+    if (!animateIn) return withAuthor;
     return FadeSlideIn(
       offset: const Offset(0, 0.2),
       duration: const Duration(milliseconds: 190),
-      child: bubble,
+      child: withAuthor,
+    );
+  }
+
+  Widget _withAuthorName(Widget bubble, MessageAuthor author) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlantAvatar(
+                image: author.avatarProvider(),
+                label: author.nickname,
+                icon: Icons.person_rounded,
+                radius: 9,
+                ring: false,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                author.nickname,
+                style: PlantText.micro(size: 11.5, color: PlantColors.brandDeep.withValues(alpha: 0.75)),
+              ),
+            ],
+          ),
+        ),
+        bubble,
+      ],
     );
   }
 

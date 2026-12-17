@@ -345,7 +345,9 @@ class PlantDataService extends ChangeNotifier {
 
   Future<PlantChat> getOrCreateChat(String otherUserId) async {
     final json = await _api.postJson('/api/chats', {'otherUserId': otherUserId});
-    final chat = _chatFromApi(json);
+    // Существующий чат приходит короткой карточкой без сообщений: если
+    // заменить ею локальную копию, из списка пропадёт последнее сообщение.
+    final chat = _chatFromApi(json, previous: getChatById(json['id'] as String));
     final index = _chats.indexWhere((c) => c.id == chat.id);
     if (index >= 0) {
       _chats[index] = chat;
@@ -353,6 +355,9 @@ class PlantDataService extends ChangeNotifier {
       _chats.insert(0, chat);
     }
     notifyListeners();
+    // Ответ без otherUser: профиль собеседника догружаем, иначе новый чат
+    // повисит в списке безымянным до открытия.
+    unawaited(_loadMissingChatUsers());
     return chat;
   }
 

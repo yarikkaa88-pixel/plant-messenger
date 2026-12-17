@@ -403,6 +403,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               key: ValueKey(msg.id),
                               message: msg,
                               isMine: isMine,
+                              // В группе подписываем чужие сообщения, иначе
+                              // непонятно, кто из участников написал.
+                              showAuthor: chat.isGroup,
                               animateIn: index == 0,
                               onDelete: isMine ? () => _deleteMessage(msg.id) : null,
                               onEdit: (isMine && msg.type == MessageType.text)
