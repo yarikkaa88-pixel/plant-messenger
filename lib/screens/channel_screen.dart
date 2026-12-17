@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -563,7 +564,7 @@ class _ChannelPhoto extends StatelessWidget {
       final bytes = base64Decode(path.substring(comma + 1));
       return MemoryImage(bytes);
     }
-    if (_isNetwork) return NetworkImage(path);
+    if (_isNetwork) return CachedNetworkImageProvider(path);
     final file = File(path);
     if (file.existsSync()) return FileImage(file);
     return null;

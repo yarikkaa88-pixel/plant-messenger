@@ -12,6 +12,7 @@ class PlantChat {
     this.avatarPath,
     this.adminIds = const [],
     this.messages = const [],
+    this.hasMoreMessages = false,
   });
 
   final String id;
@@ -21,6 +22,9 @@ class PlantChat {
   final String? avatarPath;
   final List<String> adminIds;
   final List<PlantMessage> messages;
+
+  /// На сервере остались сообщения старше загруженных — их можно догрузить.
+  final bool hasMoreMessages;
 
   /// Если участников больше двух (или есть явное имя) — это группа.
   bool get isGroup => participantIds.length > 2 || name != null;
@@ -44,6 +48,7 @@ class PlantChat {
     'avatarPath': avatarPath,
     'adminIds': adminIds,
     'messages': messages.map((m) => m.toJson()).toList(),
+    'hasMoreMessages': hasMoreMessages,
   };
 
   factory PlantChat.fromJson(Map<String, dynamic> json) => PlantChat(
@@ -54,9 +59,10 @@ class PlantChat {
     avatarPath: json['avatarPath'] as String?,
     adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
     messages: (json['messages'] as List? ?? []).map((e) => PlantMessage.fromJson(e as Map<String, dynamic>)).toList(),
+    hasMoreMessages: json['hasMoreMessages'] as bool? ?? false,
   );
 
-  PlantChat copyWith({List<PlantMessage>? messages}) => PlantChat(
+  PlantChat copyWith({List<PlantMessage>? messages, bool? hasMoreMessages}) => PlantChat(
     id: id,
     participantIds: participantIds,
     name: name,
@@ -64,5 +70,6 @@ class PlantChat {
     avatarPath: avatarPath,
     adminIds: adminIds,
     messages: messages ?? this.messages,
+    hasMoreMessages: hasMoreMessages ?? this.hasMoreMessages,
   );
 }

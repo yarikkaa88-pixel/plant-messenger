@@ -37,6 +37,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scrollController = ScrollController();
   final _picker = ImagePicker();
   bool _loading = true;
+  bool _loadingOlder = false;
   StreamSubscription<Map<String, dynamic>>? _messageSub;
 
   @override
@@ -53,6 +54,16 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
     _load();
+  }
+
+  /// Догружает историю, когда пользователь докрутил до самого верха.
+  void _loadOlder(String chatId) {
+    if (_loadingOlder) return;
+    _loadingOlder = true;
+    PlantDataService.instance
+        .loadOlderMessages(chatId)
+        .then<void>((_) {}, onError: (_) {})
+        .whenComplete(() => _loadingOlder = false);
   }
 
   Future<void> _load() async {
@@ -369,8 +380,23 @@ class _ChatScreenState extends State<ChatScreen> {
                             8,
                           ),
                           reverse: true,
-                          itemCount: messages.length,
+                          // Список перевёрнут, поэтому его конец — это самое
+                          // старое сообщение: там и подгружаем историю.
+                          itemCount: messages.length + (chat.hasMoreMessages ? 1 : 0),
                           itemBuilder: (context, index) {
+                            if (index >= messages.length) {
+                              _loadOlder(chat.id);
+                              return const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                ),
+                              );
+                            }
                             final msg = messages[index];
                             final isMine = msg.isMine(_data.currentUserId!);
                             return MessageBubble(

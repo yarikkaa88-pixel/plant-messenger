@@ -5,6 +5,7 @@ const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
+const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -52,8 +53,19 @@ app.use('/uploads', express.static(uploadsDir));
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 25 * 1024 * 1024 },
 });
+
+/// Фото с телефона приходят на 3–5 МБ, видео — десятками. Каждый байт потом
+/// уходит через Render в трафик и лежит в базе, поэтому картинки пережимаем.
+const PHOTO_MAX_SIDE = 1600;
+const AVATAR_MAX_SIDE = 512;
+const JPEG_QUALITY = 80;
+
+/// Сколько сообщений отдаём в списке чатов и при открытии чата. Остальное
+/// клиент догружает страницами: вся переписка в одном ответе — это лишний
+/// трафик на каждом обновлении и минуты ожидания на холодном старте.
+const MESSAGES_PAGE_SIZE = 50;
 
 const io = new Server(server, {
   cors: { origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(',') },
@@ -160,19 +172,44 @@ function mediaFileName(file) {
   return `${Date.now().toString(36)}-${uuidv4().replace(/-/g, '').slice(0, 12)}${ext}`;
 }
 
-/// Медиа живёт в Supabase Storage, если он настроен, иначе на диске в uploads/.
+/// Пережимает картинку перед сохранением: длинную сторону — до maxSide,
+/// JPEG — в quality 80. GIF и SVG не трогаем, у них своя логика анимации.
+async function compressImage(buffer, mime, maxSide) {
+  if (!mime.startsWith('image/') || mime === 'image/gif' || mime === 'image/svg+xml') return null;
+  try {
+    const resized = sharp(buffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true });
+    if (mime === 'image/png') {
+      return { buffer: await resized.png({ compressionLevel: 9 }).toBuffer(), mime: 'image/png' };
+    }
+    return { buffer: await resized.jpeg({ quality: JPEG_QUALITY, mozjpeg: true }).toBuffer(), mime: 'image/jpeg' };
+  } catch (e) {
+    console.error('image compress failed:', e.message);
+    return null;
+  }
+}
+
+/// Медиа живёт в Supabase Storage, если он настроен, иначе в БД как data URL.
 /// В БД пишем короткий URL, а не сам файл: иначе каждый список сообщений тянет
 /// мегабайты base64 и фотографии в переписке «отваливаются».
-async function saveMedia(file) {
-  const mime = file.mimetype || 'application/octet-stream';
+async function saveMedia(file, { maxSide = PHOTO_MAX_SIDE } = {}) {
+  const originalMime = file.mimetype || 'application/octet-stream';
+  const compressed = await compressImage(file.buffer, originalMime, maxSide);
+  // Пережатый файл иногда тяжелее исходного (уже сжатый PNG) — берём меньший.
+  const prepared = compressed && compressed.buffer.length < file.buffer.length
+    ? compressed
+    : { buffer: file.buffer, mime: originalMime };
+  const mime = prepared.mime;
+  const buffer = prepared.buffer;
   const fileName = file.originalname || 'file';
-  const key = mediaFileName(file);
+  const key = mediaFileName({ ...file, mimetype: mime });
 
   if (supabase) {
     try {
       const { error } = await supabase.storage
         .from(SUPABASE_BUCKET)
-        .upload(key, file.buffer, { contentType: mime, upsert: false });
+        .upload(key, buffer, { contentType: mime, upsert: false });
       if (!error) {
         const { data } = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(key);
         if (data?.publicUrl) return { content: data.publicUrl, fileName };
@@ -188,7 +225,7 @@ async function saveMedia(file) {
   // каждом деплое, и фотографии в истории переставали открываться. В JSON эти
   // байты не попадают — наружу отдаётся /api/media/:kind/:id.
   return {
-    content: `data:${mime};base64,${file.buffer.toString('base64')}`,
+    content: `data:${mime};base64,${buffer.toString('base64')}`,
     fileName,
   };
 }
@@ -453,7 +490,7 @@ app.post('/api/auth/profile', authMiddleware, upload.single('avatar'), async (re
   if (hidePhone !== undefined) data.hidePhone = hidePhone === 'true';
   if (req.file) {
     console.log('Avatar file received:', req.file.originalname, req.file.size);
-    const saved = await saveMedia(req.file);
+    const saved = await saveMedia(req.file, { maxSide: AVATAR_MAX_SIDE });
     data.avatarPath = saved.content;
     console.log('Avatar saved:', saved.content.substring(0, 60) + '...');
   } else {
@@ -569,7 +606,8 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
         include: {
           participants: { include: { user: true } },
           admins: true,
-          messages: { orderBy: { sentAt: 'asc' } },
+          _count: { select: { messages: true } },
+          messages: { orderBy: { sentAt: 'desc' }, take: MESSAGES_PAGE_SIZE },
         },
       },
     },
@@ -577,7 +615,7 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
   const chats = memberships.map((m) => {
     const participants = m.chat.participants.map((p) => p.userId);
     const other = m.chat.participants.find((p) => p.userId !== userId)?.user ?? null;
-    const messages = m.chat.messages.map((msg) => messageToJson(msg, userId));
+    const messages = m.chat.messages.slice().reverse().map((msg) => messageToJson(msg, userId));
     return {
       id: m.chat.id,
       name: m.chat.name,
@@ -587,6 +625,7 @@ app.get('/api/chats', authMiddleware, async (req, res) => {
       participantIds: participants,
       otherUser: other ? userToJson(other) : null,
       messages,
+      hasMoreMessages: m.chat._count.messages > messages.length,
       lastMessage: messages.length ? messages[messages.length - 1] : null,
     };
   });
@@ -625,10 +664,16 @@ app.get('/api/chats/:id', authMiddleware, async (req, res) => {
   const userId = req.user.userId;
   const chat = await db.chat.findUnique({
     where: { id: req.params.id },
-    include: { participants: true, admins: true, messages: { orderBy: { sentAt: 'asc' } } },
+    include: {
+      participants: true,
+      admins: true,
+      _count: { select: { messages: true } },
+      messages: { orderBy: { sentAt: 'desc' }, take: MESSAGES_PAGE_SIZE },
+    },
   });
   if (!chat) return res.status(404).json({ error: 'not_found' });
   if (!chat.participants.some((p) => p.userId === userId)) return res.status(403).json({ error: 'forbidden' });
+  const messages = chat.messages.slice().reverse().map((m) => messageToJson(m, userId));
   res.json({
     id: chat.id,
     name: chat.name,
@@ -636,8 +681,33 @@ app.get('/api/chats/:id', authMiddleware, async (req, res) => {
     avatarPath: mediaUrl(chat.avatarPath, 'chat', chat.id),
     adminIds: (chat.admins || []).map((a) => a.userId),
     participantIds: chat.participants.map((p) => p.userId),
-    messages: chat.messages.map((m) => messageToJson(m, userId)),
+    messages,
+    hasMoreMessages: chat._count.messages > messages.length,
   });
+});
+
+/// Страница истории вверх: отдаёт сообщения старше `before`, чтобы клиент
+/// не тянул всю переписку при каждом открытии чата.
+app.get('/api/chats/:id/messages', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const member = await db.chatParticipant.findUnique({
+    where: { chatId_userId: { chatId: req.params.id, userId } },
+  });
+  if (!member) return res.status(403).json({ error: 'forbidden' });
+
+  const limit = Math.min(Math.max(Number(req.query.limit) || MESSAGES_PAGE_SIZE, 1), 100);
+  const before = req.query.before ? new Date(String(req.query.before)) : null;
+  const where = { chatId: req.params.id };
+  if (before && !Number.isNaN(before.getTime())) where.sentAt = { lt: before };
+
+  const rows = await db.message.findMany({
+    where,
+    orderBy: { sentAt: 'desc' },
+    take: limit + 1,
+  });
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit).reverse();
+  res.json({ messages: page.map((m) => messageToJson(m, userId)), hasMore });
 });
 
 app.post('/api/chats/:id/messages', authMiddleware, upload.single('file'), async (req, res) => {
@@ -906,7 +976,7 @@ app.post('/api/chats/:id/settings', authMiddleware, upload.single('avatar'), asy
   if (chat.ownerId !== uid && !chat.admins.some((a) => a.userId === uid)) return res.status(403).json({ error: 'forbidden' });
   const data = {};
   if (typeof req.body.name === 'string' && req.body.name.trim()) data.name = req.body.name.trim();
-  if (req.file) data.avatarPath = (await saveMedia(req.file)).content;
+  if (req.file) data.avatarPath = (await saveMedia(req.file, { maxSide: AVATAR_MAX_SIDE })).content;
   await db.chat.update({ where: { id: chat.id }, data });
   res.json({ ok: true });
 });
@@ -1012,7 +1082,7 @@ app.post('/api/channels/:id/settings', authMiddleware, upload.single('avatar'), 
     data.name = newName;
   }
   if (typeof req.body.description === 'string') data.description = req.body.description.trim();
-  if (req.file) data.avatarPath = (await saveMedia(req.file)).content;
+  if (req.file) data.avatarPath = (await saveMedia(req.file, { maxSide: AVATAR_MAX_SIDE })).content;
   if (Object.keys(data).length === 0) return res.status(400).json({ error: 'empty_fields' });
   await db.channel.update({ where: { id: channel.id }, data });
   res.json({ ok: true });
@@ -1259,6 +1329,10 @@ app.get('/api/ready', async (_, res) => {
 });
 
 app.use((err, _req, res, _next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'file_too_large' });
+    return res.status(400).json({ error: 'upload_failed' });
+  }
   if (SENTRY_DSN) Sentry.captureException(err);
   console.error(err);
   res.status(500).json({ error: 'internal_error' });

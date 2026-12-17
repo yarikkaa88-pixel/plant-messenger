@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -27,6 +28,10 @@ final Map<String, ImageProvider> _providerCache = <String, ImageProvider>{};
 /// заново декодирует всю строку и лента начинает подтормаживать. Провайдер
 /// обязан оставаться тем же объектом: новый экземпляр заставляет `Image`
 /// заново разрешать поток и на кадр показывать пустоту вместо фото.
+///
+/// Сетевые картинки идут через `cached_network_image`: у него кэш на диске, а
+/// не только в памяти, иначе при каждом запуске приложения все аватарки и фото
+/// скачивались заново — это и съедало трафик сервера.
 ImageProvider? mediaImageProvider(String? raw) {
   final path = resolveMediaUrl(raw);
   if (path == null) return null;
@@ -43,7 +48,7 @@ ImageProvider? mediaImageProvider(String? raw) {
     if (comma == -1) return null;
     provider = MemoryImage(base64Decode(path.substring(comma + 1)));
   } else if (path.startsWith('http')) {
-    provider = NetworkImage(path);
+    provider = CachedNetworkImageProvider(path);
   } else if (!kIsWeb) {
     final file = File(path);
     provider = file.existsSync() ? FileImage(file) : null;

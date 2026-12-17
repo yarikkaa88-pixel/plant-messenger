@@ -19,6 +19,9 @@ import 'realtime_service.dart';
 class PlantDataService extends ChangeNotifier {
   PlantDataService(this._prefs, this._api);
 
+  /// Размер страницы истории; сервер отдаёт столько же.
+  static const int _messagesPageSize = 50;
+
   static const _tokenKey = 'plant_token';
   static const _userKey = 'plant_user_json';
   static const _onlineKey = 'plant_online';
@@ -206,7 +209,10 @@ class PlantDataService extends ChangeNotifier {
 
   Future<void> refreshChats() async {
     final list = await _api.getJsonList('/api/chats');
-    _chats = list.map((e) => _chatFromApi(e as Map<String, dynamic>)).toList();
+    _chats = list.map((raw) {
+      final json = raw as Map<String, dynamic>;
+      return _chatFromApi(json, previous: getChatById(json['id'] as String));
+    }).toList();
     notifyListeners();
     unawaited(_loadMissingChatUsers());
   }
@@ -234,7 +240,7 @@ class PlantDataService extends ChangeNotifier {
     notifyListeners();
   }
 
-  PlantChat _chatFromApi(Map<String, dynamic> json) {
+  PlantChat _chatFromApi(Map<String, dynamic> json, {PlantChat? previous}) {
     final otherUser = json['otherUser'];
     if (otherUser != null) {
       final user = PlantUser.fromJson(otherUser as Map<String, dynamic>);
@@ -242,12 +248,16 @@ class PlantDataService extends ChangeNotifier {
     }
 
     final seen = <String>{};
-    final messages =
+    final page =
         (json['messages'] as List? ?? [])
             .map((m) => PlantMessage.fromJson(m as Map<String, dynamic>))
             .where((m) => seen.add(m.id))
             .toList()
           ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+    // Сервер присылает последнюю страницу истории. Уже загруженные старые
+    // сообщения оставляем, иначе после каждого обновления список схлопывался
+    // бы до 50 штук и прокрутка прыгала вверх.
+    final messages = previous == null ? page : _mergeMessages(page, previous.messages);
 
     return PlantChat(
       id: json['id'] as String,
@@ -257,7 +267,18 @@ class PlantDataService extends ChangeNotifier {
       avatarPath: json['avatarPath'] as String?,
       adminIds: (json['adminIds'] as List? ?? []).cast<String>(),
       messages: messages,
+      hasMoreMessages: json['hasMoreMessages'] as bool? ?? previous?.hasMoreMessages ?? false,
     );
+  }
+
+  /// Объединяет страницы истории по id: свежая версия сообщения побеждает.
+  List<PlantMessage> _mergeMessages(List<PlantMessage> fresh, List<PlantMessage> older) {
+    final byId = <String, PlantMessage>{for (final m in older) m.id: m};
+    for (final m in fresh) {
+      byId[m.id] = m;
+    }
+    final merged = byId.values.toList()..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+    return merged;
   }
 
   PlantUser? getUserById(String id) => _userCache[id];
@@ -337,7 +358,7 @@ class PlantDataService extends ChangeNotifier {
 
   Future<void> loadChatMessages(String chatId) async {
     final json = await _api.getJson('/api/chats/$chatId');
-    final chat = _chatFromApi(json);
+    final chat = _chatFromApi(json, previous: getChatById(chatId));
     final index = _chats.indexWhere((c) => c.id == chatId);
     if (index >= 0) {
       _chats[index] = chat;
@@ -345,6 +366,30 @@ class PlantDataService extends ChangeNotifier {
       _chats.add(chat);
     }
     notifyListeners();
+  }
+
+  /// Догружает страницу истории старше уже загруженной. Возвращает число
+  /// добавленных сообщений — по нему экран понимает, есть ли ещё.
+  Future<int> loadOlderMessages(String chatId) async {
+    final index = _chats.indexWhere((c) => c.id == chatId);
+    if (index < 0) return 0;
+    final chat = _chats[index];
+    if (!chat.hasMoreMessages || chat.messages.isEmpty) return 0;
+
+    final oldest = chat.messages.first.sentAt.toUtc().toIso8601String();
+    final json = await _api.getJson(
+      '/api/chats/$chatId/messages?before=${Uri.encodeQueryComponent(oldest)}&limit=$_messagesPageSize',
+    );
+    final page = (json['messages'] as List? ?? [])
+        .map((m) => PlantMessage.fromJson(m as Map<String, dynamic>))
+        .toList();
+    final hasMore = json['hasMore'] as bool? ?? false;
+    _chats[index] = chat.copyWith(
+      messages: _mergeMessages(page, chat.messages),
+      hasMoreMessages: hasMore,
+    );
+    notifyListeners();
+    return page.length;
   }
 
   Future<void> sendMessage({

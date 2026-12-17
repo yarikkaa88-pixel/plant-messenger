@@ -9,6 +9,8 @@ const state = {
   user: null,
   chats: [],
   chatId: null,
+  messages: [],
+  hasMoreMessages: false,
   socket: null,
   subscribed: false,
 };
@@ -182,6 +184,8 @@ function renderChats() {
 
 async function openChat(chatId) {
   state.chatId = chatId;
+  state.messages = [];
+  state.hasMoreMessages = false;
   const chat = state.chats.find((row) => row.id === chatId);
   $('title').textContent = chat ? chatTitle(chat) : 'Чат';
   $('subtitle').textContent = chat?.name ? 'группа' : 'переписка';
@@ -190,20 +194,55 @@ async function openChat(chatId) {
   await loadMessages();
 }
 
+/// Сервер отдаёт последнюю страницу истории; уже загруженные старые
+/// сообщения держим, иначе каждое новое сообщение отбрасывало бы их.
+function mergeMessages(fresh, older) {
+  const byId = new Map();
+  for (const message of older) byId.set(message.id, message);
+  for (const message of fresh) byId.set(message.id, message);
+  return [...byId.values()].sort((a, b) => new Date(a.sentAt) - new Date(b.sentAt));
+}
+
 async function loadMessages() {
   if (!state.chatId) return;
   try {
     const chat = await api(`/api/chats/${state.chatId}`);
-    renderMessages(chat.messages || []);
+    state.messages = mergeMessages(chat.messages || [], state.messages);
+    state.hasMoreMessages = Boolean(chat.hasMoreMessages);
+    renderMessages();
   } catch (error) {
     toast(error.message);
   }
 }
 
-function renderMessages(messages) {
+async function loadOlderMessages() {
+  const oldest = state.messages[0]?.sentAt;
+  if (!state.chatId || !state.hasMoreMessages || !oldest) return;
+  try {
+    const page = await api(
+      `/api/chats/${state.chatId}/messages?before=${encodeURIComponent(oldest)}&limit=50`,
+    );
+    state.messages = mergeMessages(page.messages || [], state.messages);
+    state.hasMoreMessages = Boolean(page.hasMore);
+    renderMessages();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function renderMessages() {
   const box = $('messages');
+  const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = '';
-  for (const message of messages) {
+  if (state.hasMoreMessages) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'm-more';
+    more.textContent = 'Показать более ранние';
+    more.addEventListener('click', loadOlderMessages);
+    box.append(more);
+  }
+  for (const message of state.messages) {
     const bubble = document.createElement('div');
     bubble.className = `m-msg${message.isMine ? ' mine' : ''}`;
 
@@ -228,7 +267,7 @@ function renderMessages(messages) {
     bubble.append(time);
     box.append(bubble);
   }
-  box.scrollTop = box.scrollHeight;
+  if (wasAtBottom) box.scrollTop = box.scrollHeight;
 }
 
 function connectSocket() {

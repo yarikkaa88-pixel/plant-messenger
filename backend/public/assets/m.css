@@ -241,6 +241,19 @@ body.m {
   gap: 6px;
 }
 
+.m-more {
+  align-self: center;
+  margin: 4px 0 8px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 .m-msg {
   align-self: flex-start;
   max-width: 78%;
