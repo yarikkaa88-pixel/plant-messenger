@@ -21,6 +21,7 @@ import '../widgets/plant_announcement.dart';
 import '../widgets/plant_avatar.dart';
 import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
+import '../widgets/forced_update_dialog.dart';
 import '../widgets/plant_glass.dart';
 import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_search_field.dart';
@@ -73,35 +74,18 @@ class _HomeScreenState extends State<HomeScreen> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: PlantColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Text('Нужно обновить PLANT', style: PlantText.title(size: 19)),
-          content: Text(
-            'Доступна версия ${AppConfigService.instance.config.latestVersion ?? AppConfigService.instance.config.minVersion}. '
-            'Без обновления приложение работать не будет.',
-            style: PlantText.body(size: 14.5, color: PlantColors.inkSoft),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await AppConfigService.instance.load();
-                if (!dialogContext.mounted) return;
-                if (!AppConfigService.instance.config.updateRequired) {
-                  Navigator.of(dialogContext).pop();
-                }
-              },
-              child: Text('Проверить снова', style: PlantText.caption(size: 13.5)),
-            ),
-            FilledButton(
-              onPressed: () => launchUrl(Uri.parse(AppConfigService.instance.downloadUrl)),
-              style: FilledButton.styleFrom(backgroundColor: PlantColors.brand),
-              child: Text('Скачать', style: PlantText.button(size: 14.5)),
-            ),
-          ],
-        ),
+      builder: (dialogContext) => ForcedUpdateDialog(
+        version:
+            AppConfigService.instance.config.latestVersion ??
+            AppConfigService.instance.config.minVersion,
+        onRetry: () async {
+          await AppConfigService.instance.load();
+          if (!dialogContext.mounted) return;
+          if (!AppConfigService.instance.config.updateRequired) {
+            Navigator.of(dialogContext).pop();
+          }
+        },
+        onDownload: () => launchUrl(Uri.parse(AppConfigService.instance.downloadUrl)),
       ),
     );
   }
