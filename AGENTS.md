@@ -2,8 +2,18 @@
 
 ## Продакшн-инфраструктура
 - **API (Render, Docker):** https://plant-api-n9p4.onrender.com — сервис `plant-api`, id `srv-dcgin8uc6qcc73f2d5sg`, план free, регион Frankfurt, ветка `deploy`.
-- **БД (Neon):** `ep-super-credit-bhmtw0zd.c-10.eu-central-1.aws.neon.tech/neondb` — прямое подключение, без `-pooler` и `channel_binding`.
-- Миграции применяются в `CMD` Dockerfile: `prisma migrate deploy && node server.js`.
+- **БД (Supabase, Frankfurt `eu-central-1`):** проект `hlllsmouubhaixorxnha`.
+  Подключение только через пулер `aws-1-eu-central-1.pooler.supabase.com:5432`,
+  пользователь `postgres.hlllsmouubhaixorxnha`, режим session (через него же идут
+  миграции). Прямой хост `db.<ref>.supabase.co` — IPv6-only, из Render недоступен.
+- **Хранилище медиа:** Supabase Storage, публичный бакет `plant-media`
+  (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`). Пока переменных
+  не было, медиа писалась base64 в базу и съедала её.
+- Миграции выполняет сам сервер при старте (`prepareDatabase` → `prisma migrate deploy`),
+  с повтором и паузой, если база недоступна. Порт открывается раньше базы, поэтому
+  до готовности `/api/*` отвечает 503, а `/api/health` — 200.
+- Neon (`ep-super-credit-...`) исчерпал бесплатную квоту и отключён; данные остались
+  там и не перенесены.
 - Дашборд: https://dashboard.render.com/web/srv-dcgin8uc6qcc73f2d5sg
 
 ## Особенности Render free
