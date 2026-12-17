@@ -33,8 +33,15 @@ const webPush = require('./web_push');
 const { createAdminRouter, seedAdmin } = require('./admin');
 const { createAppSiteRouter } = require('./app_site');
 
+// Express не ловит отказы асинхронных обработчиков: без этого хендлера
+// запрос к ещё не созданной таблице роняет процесс в цикл перезапусков.
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason?.message || reason);
+});
+
 const app = express();
 app.set('trust proxy', 1);
+let dbReady = false;
 const server = http.createServer(app);
 
 const PORT = Number(process.env.PORT || 3000);
@@ -413,6 +420,12 @@ const messageLimiter = rateLimit({
 
 app.use(cors({ origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(','), credentials: true }));
 app.use(express.json({ limit: '50mb' }));
+// Порт открывается раньше, чем база готова, иначе Render считает деплой
+// неудачным. В это окно API честно отвечает 503 вместо падения на пустых таблицах.
+app.use('/api', (req, res, next) => {
+  if (dbReady || req.path === '/health' || req.path === '/ready') return next();
+  res.status(503).json({ error: 'Сервис запускается, попробуйте через минуту' });
+});
 app.use('/api/auth', authLimiter);
 app.use('/api/chats/:id/messages', messageLimiter);
 app.use('/api/channels/:id/posts', messageLimiter);
@@ -1525,6 +1538,7 @@ async function prepareDatabaseWithRetry() {
   for (let attempt = 1; ; attempt += 1) {
     try {
       await prepareDatabase();
+      dbReady = true;
       console.log('Database ready');
       return;
     } catch (err) {
