@@ -19,6 +19,7 @@ class PlantInput extends StatefulWidget {
     this.textInputAction,
     this.onSubmitted,
     this.autofocus = false,
+    this.maxLength,
   });
 
   final String hint;
@@ -29,6 +30,10 @@ class PlantInput extends StatefulWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+
+  /// Жёсткий лимит ввода: лишнее просто не печатается. Сервер проверяет то же
+  /// ограничение, здесь оно нужно, чтобы человек не узнавал о нём после отправки.
+  final int? maxLength;
 
   @override
   State<PlantInput> createState() => _PlantInputState();
@@ -91,6 +96,8 @@ class _PlantInputState extends State<PlantInput> {
               textInputAction: widget.textInputAction,
               onSubmitted: widget.onSubmitted,
               autofocus: widget.autofocus,
+              maxLength: widget.maxLength,
+              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
               cursorColor: PlantColors.brand,
               cursorRadius: const Radius.circular(2),
               style: PlantText.body(size: 15.5),

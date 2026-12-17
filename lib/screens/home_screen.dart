@@ -23,6 +23,7 @@ import '../widgets/plant_background.dart';
 import '../widgets/plant_button.dart';
 import '../widgets/forced_update_dialog.dart';
 import '../widgets/plant_glass.dart';
+import '../widgets/delete_account_dialog.dart';
 import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_search_field.dart';
 import 'channel_screen.dart';
@@ -804,6 +805,30 @@ class _ProfileTabState extends State<_ProfileTab> {
             subtitle: _hidePhone ? 'Номер скрыт' : 'Номер виден всем',
             value: _hidePhone,
             onChanged: (_) => _toggleHidePhone(),
+          ),
+          const Divider(height: 1, indent: 64, color: PlantColors.divider),
+          _ProfileRow(
+            icon: Icons.person_remove_rounded,
+            iconColor: PlantColors.danger,
+            label: 'Удалить аккаунт',
+            labelColor: PlantColors.danger,
+            onTap: () async {
+              final confirmed = await confirmDeleteAccount(context);
+              if (!confirmed || !context.mounted) return;
+              final deleted = await data.deleteAccount();
+              if (!context.mounted) return;
+              if (!deleted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Не удалось удалить аккаунт, попробуйте ещё раз')),
+                );
+                return;
+              }
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
+                (route) => false,
+              );
+            },
           ),
           const Divider(height: 1, indent: 64, color: PlantColors.divider),
           _ProfileRow(

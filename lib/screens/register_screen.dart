@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/user_limits.dart';
 import '../services/auth_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_motion.dart';
@@ -36,6 +37,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
+    if (_tagController.text.trim().length < kTagMinLength) {
+      setState(() => _errorMessage = 'Тег: от 3 до 10 символов');
+      return;
+    }
+
     setState(() {
       _loading = true;
       _errorMessage = null;
@@ -66,6 +72,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         setState(() => _errorMessage = 'Этот тег уже занят');
       case RegisterResult.invalidTag:
         setState(() => _errorMessage = 'Тег: только строчные английские буквы и цифры');
+      case RegisterResult.nicknameTooLong:
+        setState(() => _errorMessage = 'Имя: не больше 40 символов');
+      case RegisterResult.tagLength:
+        setState(() => _errorMessage = 'Тег: от 3 до 10 символов');
       case RegisterResult.phoneTaken:
         setState(() => _errorMessage = 'Этот номер уже зарегистрирован');
       case RegisterResult.networkError:
@@ -116,12 +126,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       children: [
-                        PlantInput(hint: 'Имя', icon: Icons.person_outline_rounded, controller: _nameController),
+                        PlantInput(
+                          hint: 'Имя (до 40 символов)',
+                          icon: Icons.person_outline_rounded,
+                          controller: _nameController,
+                          maxLength: kNicknameMaxLength,
+                        ),
                         const SizedBox(height: 12),
                         PlantInput(
-                          hint: 'Тег (a-z, 0-9)',
+                          hint: 'Тег (a-z, 0-9, 3–10)',
                           icon: Icons.alternate_email_rounded,
                           controller: _tagController,
+                          maxLength: kTagMaxLength,
                         ),
                         const SizedBox(height: 12),
                         PlantInput(

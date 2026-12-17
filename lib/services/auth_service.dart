@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/user_limits.dart';
 import '../models/plant_user.dart';
 import 'api_client.dart';
 import 'plant_data_service.dart';
@@ -19,6 +20,8 @@ enum RegisterResult {
   nicknameTaken,
   tagTaken,
   invalidTag,
+  nicknameTooLong,
+  tagLength,
   phoneTaken,
   networkError,
 }
@@ -60,6 +63,10 @@ class AuthService {
     if (name.trim().isEmpty || tag.trim().isEmpty || password.isEmpty || phone.trim().isEmpty) {
       return RegisterResult.emptyFields;
     }
+    if (name.trim().length > kNicknameMaxLength) return RegisterResult.nicknameTooLong;
+    if (tag.trim().length < kTagMinLength || tag.trim().length > kTagMaxLength) {
+      return RegisterResult.tagLength;
+    }
 
     try {
       final data = PlantDataService.instance;
@@ -80,6 +87,8 @@ class AuthService {
         'nickname_taken' => RegisterResult.nicknameTaken,
         'tag_taken' => RegisterResult.tagTaken,
         'invalid_tag' => RegisterResult.invalidTag,
+        'nickname_too_long' => RegisterResult.nicknameTooLong,
+        'tag_too_long' || 'tag_too_short' => RegisterResult.tagLength,
         'phone_taken' => RegisterResult.phoneTaken,
         _ => RegisterResult.networkError,
       };

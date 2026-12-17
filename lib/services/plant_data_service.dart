@@ -161,6 +161,30 @@ class PlantDataService extends ChangeNotifier {
     }
   }
 
+  /// Удаление своего аккаунта. Сервер убирает пользователя и личные чаты,
+  /// поэтому сессию чистим в любом случае: токен после этого уже не работает.
+  Future<bool> deleteAccount() async {
+    _loading = true;
+    _lastError = null;
+    notifyListeners();
+    var deleted = false;
+    try {
+      await _api.delete('/api/auth/me');
+      deleted = true;
+    } on ApiException catch (e) {
+      // 401 — аккаунта уже нет, для человека это тот же результат.
+      deleted = e.statusCode == 401;
+      _lastError = deleted ? null : e.message;
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      if (deleted) await clearSession();
+      _loading = false;
+      notifyListeners();
+    }
+    return deleted;
+  }
+
   /// Авто-обновление после успешного входа: не блокировать экран, но показать реальные данные.
   Future<void> refreshAllSoft() async {
     if (_currentUser == null) return;

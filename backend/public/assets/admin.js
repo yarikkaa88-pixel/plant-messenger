@@ -226,6 +226,7 @@ async function loadUsers() {
               <button class="btn ${user.isBanned ? 'btn-ghost' : 'btn-danger'} btn-sm" data-action="ban" data-id="${user.id}">
                 ${user.isBanned ? 'разбанить' : 'забанить'}
               </button>
+              <button class="btn btn-ghost btn-sm" data-action="delete" data-id="${user.id}" title="Удалить аккаунт навсегда">удалить</button>
             </div>
           </td>
         </tr>`;
@@ -258,6 +259,25 @@ $('users-body').addEventListener('click', async (event) => {
     await api(`/users/${user.id}/rank`, { method: 'POST', body: { rank } });
     showToast(rank ? `Звание: ${rank}` : 'Звание убрано');
     loadUsers();
+  }
+
+  if (button.dataset.action === 'delete') {
+    const answer = prompt(
+      `Удалить ${user.nickname} (@${user.tag}) навсегда?\n` +
+        'Уйдут сообщения, личные чаты, каналы и подписки — вернуть нельзя.\n' +
+        'Напишите УДАЛИТЬ, чтобы подтвердить.',
+      ''
+    );
+    if (answer === null) return;
+    if (answer.trim().toUpperCase() !== 'УДАЛИТЬ') return showToast('Удаление отменено', true);
+    try {
+      await api(`/users/${user.id}`, { method: 'DELETE' });
+      showToast('Аккаунт удалён');
+      loadUsers();
+    } catch (error) {
+      if (error.message !== 'unauthorized') showToast('Не удалось удалить аккаунт', true);
+    }
+    return;
   }
 
   if (button.dataset.action === 'ban') {

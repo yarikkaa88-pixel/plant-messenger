@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const { getSettings, saveSettings, releaseToJson, RELEASE_FIELDS } = require('./app_settings');
 const webPush = require('./web_push');
+const { deleteAccount } = require('./accounts');
 const { pushStatus, sendTestPush } = require('./push');
 
 const SESSION_COOKIE = 'plant_admin';
@@ -90,7 +91,7 @@ async function remoteSize(url) {
   }
 }
 
-function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBanned, publicBaseUrl }) {
+function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBanned, onUserDeleted, publicBaseUrl }) {
   const router = express.Router();
 
   const loginLimiter = rateLimit({
@@ -267,6 +268,22 @@ function createAdminRouter({ db, supabase, supabaseBucket, jwtSecret, onUserBann
     // Бан должен действовать сразу на всех устройствах, а не после перезапуска.
     if (onUserBanned) onUserBanned(user.id, banned, reason);
     res.json({ user });
+  });
+
+  /// Полное удаление аккаунта из панели. В отличие от бана необратимо:
+  /// уходят сообщения, личные чаты, каналы и подписки.
+  router.delete('/users/:id', adminAuth, async (req, res) => {
+    if (!(await db.user.findUnique({ where: { id: req.params.id } }))) {
+      return res.status(404).json({ error: 'not_found' });
+    }
+    try {
+      await deleteAccount({ db, io: null, userId: req.params.id });
+      if (onUserDeleted) onUserDeleted(req.params.id);
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('admin delete user failed:', error.message);
+      res.status(500).json({ error: 'delete_failed' });
+    }
   });
 
   router.post('/users/:id/coins', adminAuth, async (req, res) => {

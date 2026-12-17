@@ -12,6 +12,8 @@ const http = require('http');
 const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const { isDirectChat } = require('./chat_rules');
+const { checkNickname, checkTag } = require('./user_rules');
+const { deleteAccount } = require('./accounts');
 const { createClient } = require('@supabase/supabase-js');
 const ws = require('ws');
 const Sentry = require('@sentry/node');
@@ -83,14 +85,21 @@ const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
 /// не ходить в базу чаще, чем нужно.
 const banCache = new Map();
 
-async function isBanned(userId) {
+/// Один запрос отвечает сразу на два вопроса: жив ли аккаунт и не забанен ли.
+/// Токен живёт 30 дней, поэтому после удаления аккаунта запросы с ним должны
+/// отваливаться, а не висеть до истечения срока.
+async function accountState(userId) {
   const cached = banCache.get(userId);
-  if (cached && Date.now() - cached.at < 10_000) return cached.banned;
+  if (cached && Date.now() - cached.at < 10_000) return cached;
   const [row] = await db.$queryRawUnsafe('SELECT is_banned AS banned FROM users WHERE id = $1', userId);
-  const banned = Boolean(row?.banned);
-  banCache.set(userId, { banned, at: Date.now() });
+  const state = { exists: Boolean(row), banned: Boolean(row?.banned), at: Date.now() };
+  banCache.set(userId, state);
   if (banCache.size > 5000) banCache.clear();
-  return banned;
+  return state;
+}
+
+async function isBanned(userId) {
+  return (await accountState(userId)).banned;
 }
 
 function banCacheDrop(userId) {
@@ -119,11 +128,11 @@ async function authMiddleware(req, res, next) {
     return res.status(401).json({ error: 'Недействительный токен' });
   }
   try {
-    if (await isBanned(req.user.userId)) {
-      return res.status(403).json({ error: 'banned', message: 'Аккаунт заблокирован' });
-    }
+    const state = await accountState(req.user.userId);
+    if (!state.exists) return res.status(401).json({ error: 'account_deleted' });
+    if (state.banned) return res.status(403).json({ error: 'banned', message: 'Аккаунт заблокирован' });
   } catch (err) {
-    console.error('ban check failed:', err.message);
+    console.error('account check failed:', err.message);
   }
   next();
 }
@@ -419,6 +428,11 @@ app.use(
     supabaseBucket: SUPABASE_BUCKET,
     jwtSecret: JWT_SECRET,
     onUserBanned: handleBanChange,
+    // Удалённый из панели аккаунт должен исчезнуть и с устройств: рвём сокеты.
+    onUserDeleted: (userId) => {
+      banCacheDrop(userId);
+      io.to(`user:${userId}`).disconnectSockets(true);
+    },
     publicBaseUrl: PUBLIC_BASE_URL,
   })
 );
@@ -433,9 +447,11 @@ io.use(async (socket, next) => {
     return next(new Error('unauthorized'));
   }
   try {
-    if (await isBanned(payload.userId)) return next(new Error('banned'));
+    const state = await accountState(payload.userId);
+    if (!state.exists) return next(new Error('unauthorized'));
+    if (state.banned) return next(new Error('banned'));
   } catch (err) {
-    console.error('socket ban check failed:', err.message);
+    console.error('socket account check failed:', err.message);
   }
   socket.user = payload;
   return next();
@@ -460,14 +476,16 @@ io.on('connection', (socket) => {
 
 app.post('/api/auth/register', async (req, res) => {
   const { name, tag, password, phone } = req.body;
-  const displayName = String(name || '').trim();
-  const normalizedTag = String(tag || '').trim();
-  if (!displayName || !normalizedTag || !password || !phone?.trim()) {
+  if (!String(name || '').trim() || !String(tag || '').trim() || !password || !phone?.trim()) {
     return res.status(400).json({ error: 'Заполните все поля' });
   }
-  const nick = displayName;
+  const nickname = checkNickname(name);
+  if (!nickname.ok) return res.status(400).json({ error: nickname.error });
+  const checkedTag = checkTag(tag);
+  if (!checkedTag.ok) return res.status(400).json({ error: checkedTag.error });
+  const nick = nickname.value;
+  const normalizedTag = checkedTag.value;
   const ph = phone.trim();
-  if (!/^[a-z0-9]+$/.test(normalizedTag)) return res.status(400).json({ error: 'invalid_tag' });
   if (await db.user.findUnique({ where: { tag: normalizedTag } })) return res.status(409).json({ error: 'tag_taken' });
   if (await db.user.findUnique({ where: { phone: ph } })) {
     return res.status(409).json({ error: 'phone_taken' });
@@ -483,6 +501,20 @@ app.post('/api/auth/register', async (req, res) => {
   });
   const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
   res.json({ token, user: userToJson(user) });
+});
+
+/// Удаление своего аккаунта. Клиент после ответа чистит сессию: токен станет
+/// недействительным, потому что пользователя больше нет.
+app.delete('/api/auth/me', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  try {
+    await deleteAccount({ db, io, userId });
+    banCacheDrop(userId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('account delete failed:', err.message);
+    res.status(500).json({ error: 'delete_failed' });
+  }
 });
 
 app.post('/api/auth/login', async (req, res) => {
