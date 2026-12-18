@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
+import 'picked_media.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode, this.code});
@@ -106,6 +107,7 @@ class ApiClient {
     String path, {
     required Map<String, String> fields,
     File? file,
+    PickedMedia? media,
     String fileField = 'file',
   }) async {
     final resolvedBaseUrl = await _resolveBaseUrl();
@@ -115,39 +117,50 @@ class ApiClient {
     }
     request.fields.addAll(fields);
 
-    if (file != null) {
-      final ext = file.path.split('.').last.toLowerCase();
-      MediaType? mediaType;
-      if (ext == 'jpg' || ext == 'jpeg') {
-        mediaType = MediaType('image', 'jpeg');
-      } else if (ext == 'png') {
-        mediaType = MediaType('image', 'png');
-      } else if (ext == 'webp') {
-        mediaType = MediaType('image', 'webp');
-      } else if (ext == 'gif') {
-        mediaType = MediaType('image', 'gif');
-      } else if (ext == 'bmp') {
-        mediaType = MediaType('image', 'bmp');
-      } else if (ext == 'heic' || ext == 'heif') {
-        mediaType = MediaType('image', 'heic');
-      } else if (ext == 'mp4') {
-        mediaType = MediaType('video', 'mp4');
-      } else if (ext == 'mov') {
-        mediaType = MediaType('video', 'quicktime');
-      } else if (ext == 'webm') {
-        mediaType = MediaType('video', 'webm');
-      } else {
-        // Fallback: без явного типа multer может отдать octet-stream,
-        // из-за чего бэкенд отклонял аватарки (image_required).
-        mediaType = MediaType('application', 'octet-stream');
-      }
-
-      request.files.add(await http.MultipartFile.fromPath(fileField, file.path, contentType: mediaType));
+    if (media != null) {
+      request.files.add(http.MultipartFile.fromBytes(
+        fileField,
+        media.bytes,
+        filename: media.name,
+        contentType: _mediaTypeFor(media.name),
+      ));
+    } else if (file != null) {
+      request.files.add(await http.MultipartFile.fromPath(fileField, file.path, contentType: _mediaTypeFor(file.path)));
     }
 
     final streamed = await _client.send(request);
     final response = await http.Response.fromStream(streamed);
     return _parseObject(response);
+  }
+
+  /// MIME по расширению: multer на сервере отклоняет аватары без явного типа.
+  MediaType _mediaTypeFor(String pathOrName) {
+    final ext = pathOrName.split('.').last.toLowerCase();
+    MediaType mediaType;
+    if (ext == 'jpg' || ext == 'jpeg') {
+      mediaType = MediaType('image', 'jpeg');
+    } else if (ext == 'png') {
+      mediaType = MediaType('image', 'png');
+    } else if (ext == 'webp') {
+      mediaType = MediaType('image', 'webp');
+    } else if (ext == 'gif') {
+      mediaType = MediaType('image', 'gif');
+    } else if (ext == 'bmp') {
+      mediaType = MediaType('image', 'bmp');
+    } else if (ext == 'heic' || ext == 'heif') {
+      mediaType = MediaType('image', 'heic');
+    } else if (ext == 'mp4') {
+      mediaType = MediaType('video', 'mp4');
+    } else if (ext == 'mov') {
+      mediaType = MediaType('video', 'quicktime');
+    } else if (ext == 'webm') {
+      mediaType = MediaType('video', 'webm');
+    } else {
+      // Fallback: без явного типа multer может отдать octet-stream,
+      // из-за чего бэкенд отклонял аватарки (image_required).
+      mediaType = MediaType('application', 'octet-stream');
+    }
+    return mediaType;
   }
 
   Map<String, dynamic> _parseObject(http.Response response) {

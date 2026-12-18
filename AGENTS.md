@@ -49,8 +49,8 @@
 
 ## Сборка Flutter
 ```bash
-# Web
-flutter build web --release --dart-define=API_URL=https://plant-api-n9p4.onrender.com
+# Web — тот же код, что в мобильном приложении, раздаётся с бэкенда по /app/
+flutter build web --release --base-href /app/ --pwa-strategy=none
 
 # Android (нужны JDK 21 и Android SDK с platform 36)
 flutter build apk --release --dart-define=API_URL=https://plant-api-n9p4.onrender.com
@@ -152,12 +152,21 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   на экран «обновитесь», а скачивать ещё нечего.
 
 ## Веб-версия и уведомления на iOS
-- `/m` — веб-мессенджер (PWA): `backend/public/m.html`, `assets/m.js`, `assets/m.css`,
-  `sw.js`, `manifest.webmanifest`, иконки в `public/icons/`.
+- `/app/` — Flutter-сборка того же приложения: интерфейс один в один с мобильным.
+  Собирается в Dockerfile первым этапом (`flutter build web`) и кладётся в
+  `backend/public/app`, отдаётся обычной статикой. Старая ручная веб-версия `/m`
+  (PWA на `backend/public/m.html`) осталась в репозитории, но `/m` теперь редиректит на `/app/`.
+- Веб-специфика живёт за conditional export: `lib/services/web_push_service.dart`
+  (`web_push_stub.dart` / `web_push_web.dart`), `lib/services/picked_media.dart`
+  (`PickedMedia` вместо `File` для загрузок из браузера).
+- Подписка на push — тумблер «Уведомления в браузере» в профиле
+  (`_ProfileTabState._toggleWebPush`), показывается только при `kIsWeb`.
+- Клик по уведомлению открывает `/app/?chat=<id>`; `_openFromWebLink` в `home_screen.dart`
+  разбирает параметр и открывает чат (service worker `web/sw.js` навигирует вкладку).
 - Зачем: нативное push на iOS возможно только с платным Apple Developer Program.
   Web Push работает на iOS 16.4+ для сайта, добавленного на экран «Домой».
 - Как включить на iPhone: Safari → «Поделиться» → «На экран Домой» → открыть
-  иконку PLANT → «Включить уведомления».
+  иконку PLANT → профиль → «Уведомления в браузере».
 - Сервер: `backend/web_push.js`. VAPID-ключи генерируются при первом обращении и
   лежат в `app_settings` (`web_push_public_key`, `web_push_private_key`); можно
   переопределить через env `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`.

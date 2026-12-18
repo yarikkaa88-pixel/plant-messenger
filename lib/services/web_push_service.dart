@@ -1,0 +1,3 @@
+/// Точка входа для Web Push. На вебе подменяется реализацией через JS-хелпер
+/// `plantPush` из web/index.html, на мобильных остаётся заглушка: там FCM.
+export 'web_push_stub.dart' if (dart.library.js_interop) 'web_push_web.dart';

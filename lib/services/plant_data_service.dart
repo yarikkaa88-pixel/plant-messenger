@@ -10,6 +10,7 @@ import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
 import '../models/plant_user.dart';
 import 'api_client.dart';
+import 'picked_media.dart';
 import 'notification_service.dart';
 import 'realtime_service.dart';
 
@@ -150,13 +151,19 @@ class PlantDataService extends ChangeNotifier {
     await refreshAll();
   }
 
-  Future<void> updateProfile({bool? hidePhone, File? avatarFile}) async {
+  Future<void> updateProfile({bool? hidePhone, File? avatarFile, PickedMedia? avatarMedia}) async {
     _loading = true;
     _lastError = null;
     notifyListeners();
     try {
       final fields = <String, String>{if (hidePhone != null) 'hidePhone': hidePhone.toString()};
-      final json = await _api.postMultipart('/api/auth/profile', fields: fields, file: avatarFile, fileField: 'avatar');
+      final json = await _api.postMultipart(
+        '/api/auth/profile',
+        fields: fields,
+        file: avatarFile,
+        media: avatarMedia,
+        fileField: 'avatar',
+      );
       _currentUser = PlantUser.fromJson(json);
       await _prefs.setString(_userKey, jsonEncode(_currentUser!.toJson()));
       _lastError = null;
@@ -434,6 +441,7 @@ class PlantDataService extends ChangeNotifier {
     required String content,
     String? fileName,
     File? file,
+    PickedMedia? media,
   }) async {
     final fields = {
       'type': type.name,
@@ -441,7 +449,7 @@ class PlantDataService extends ChangeNotifier {
       if (fileName != null) 'fileName': fileName,
     };
 
-    final json = await _api.postMultipart('/api/chats/$chatId/messages', fields: fields, file: file);
+    final json = await _api.postMultipart('/api/chats/$chatId/messages', fields: fields, file: file, media: media);
 
     final message = PlantMessage.fromJson(json);
     final index = _chats.indexWhere((c) => c.id == chatId);
@@ -488,6 +496,7 @@ class PlantDataService extends ChangeNotifier {
     required String content,
     String? fileName,
     File? file,
+    PickedMedia? media,
   }) async {
     final fields = {
       'type': type.name,
@@ -495,7 +504,7 @@ class PlantDataService extends ChangeNotifier {
       if (fileName != null) 'fileName': fileName,
     };
 
-    await _api.postMultipart('/api/channels/$channelId/posts', fields: fields, file: file);
+    await _api.postMultipart('/api/channels/$channelId/posts', fields: fields, file: file, media: media);
     await refreshChannel(channelId);
   }
 
@@ -539,11 +548,12 @@ class PlantDataService extends ChangeNotifier {
     return chat;
   }
 
-  Future<void> updateGroupChat(String chatId, {String? name, File? avatarFile}) async {
+  Future<void> updateGroupChat(String chatId, {String? name, File? avatarFile, PickedMedia? avatarMedia}) async {
     await _api.postMultipart(
       '/api/chats/$chatId/settings',
       fields: {if (name != null) 'name': name},
       file: avatarFile,
+      media: avatarMedia,
       fileField: 'avatar',
     );
     await loadChatMessages(chatId);
@@ -589,11 +599,12 @@ class PlantDataService extends ChangeNotifier {
     }
   }
 
-  Future<void> updateChannelAvatar(String channelId, File avatarFile) async {
+  Future<void> updateChannelAvatar(String channelId, {File? avatarFile, PickedMedia? avatarMedia}) async {
     await _api.postMultipart(
       '/api/channels/$channelId/settings',
       fields: const {},
       file: avatarFile,
+      media: avatarMedia,
       fileField: 'avatar',
     );
     await refreshChannel(channelId);

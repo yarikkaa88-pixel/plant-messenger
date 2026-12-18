@@ -430,6 +430,10 @@ app.use('/api/auth', authLimiter);
 app.use('/api/chats/:id/messages', messageLimiter);
 app.use('/api/channels/:id/posts', messageLimiter);
 
+// Старая веб-версия /m заменена приложением на Flutter: ссылки из закладок
+// и старых уведомлений ведут туда же.
+app.get('/m', (_req, res) => res.redirect(302, '/app/'));
+
 // Сайт со сборками и админ-панель живут на том же домене, что и API.
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.use('/api/app', createAppSiteRouter({ db, supabase, supabaseBucket: SUPABASE_BUCKET }));

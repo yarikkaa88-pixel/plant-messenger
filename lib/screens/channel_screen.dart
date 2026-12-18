@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/plant_channel.dart';
 import '../models/plant_message.dart';
 import '../services/plant_data_service.dart';
+import '../services/picked_media.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/message_bubble.dart';
@@ -89,8 +91,9 @@ class _ChannelScreenState extends State<ChannelScreen> {
     await _data.addChannelPost(
       channelId: widget.channelId,
       type: MessageType.photo,
-      content: file.path,
-      file: File(file.path),
+      content: kIsWeb ? file.name : file.path,
+      file: kIsWeb ? null : File(file.path),
+      media: kIsWeb ? await PickedMedia.fromXFile(file) : null,
     );
   }
 
@@ -100,8 +103,9 @@ class _ChannelScreenState extends State<ChannelScreen> {
     await _data.addChannelPost(
       channelId: widget.channelId,
       type: MessageType.videoCircle,
-      content: file.path,
-      file: File(file.path),
+      content: kIsWeb ? file.name : file.path,
+      file: kIsWeb ? null : File(file.path),
+      media: kIsWeb ? await PickedMedia.fromXFile(file) : null,
     );
   }
 

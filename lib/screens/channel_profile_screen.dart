@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,7 @@ import '../models/plant_channel.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_user.dart';
 import '../services/plant_data_service.dart';
+import '../services/picked_media.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
 import '../widgets/plant_avatar.dart';
@@ -188,8 +190,20 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
   }
 
   Future<void> _changeAvatar() async {
-    String? path;
     try {
+      if (kIsWeb) {
+        final image = await _picker.pickImage(source: ImageSource.gallery);
+        if (image == null) return;
+        final media = await PickedMedia.fromXFile(image);
+        if (widget.isGroup) {
+          await _data.updateGroupChat(widget.chatId!, avatarMedia: media);
+        } else {
+          await _data.updateChannelAvatar(widget.channelId!, avatarMedia: media);
+        }
+        _showInfo('Аватар обновлён');
+        return;
+      }
+      String? path;
       try {
         final image = await _picker.pickImage(source: ImageSource.gallery);
         path = image?.path;
@@ -201,7 +215,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
       if (widget.isGroup) {
         await _data.updateGroupChat(widget.chatId!, avatarFile: File(path));
       } else {
-        await _data.updateChannelAvatar(widget.channelId!, File(path));
+        await _data.updateChannelAvatar(widget.channelId!, avatarFile: File(path));
       }
       _showInfo('Аватар обновлён');
     } catch (e) {

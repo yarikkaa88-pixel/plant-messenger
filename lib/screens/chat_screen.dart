@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +11,7 @@ import '../models/plant_message.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_user.dart';
 import '../services/plant_data_service.dart';
+import '../services/picked_media.dart';
 import '../services/notification_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/plant_colors.dart';
@@ -125,8 +127,20 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendPhoto() async {
-    String? path;
     try {
+      if (kIsWeb) {
+        final picked = await _picker.pickImage(source: ImageSource.gallery);
+        if (picked == null) return;
+        await _data.sendMessage(
+          chatId: widget.chatId,
+          type: MessageType.photo,
+          content: picked.name,
+          media: await PickedMedia.fromXFile(picked),
+        );
+        _scrollToBottom();
+        return;
+      }
+      String? path;
       try {
         final picked = await _picker.pickImage(source: ImageSource.gallery);
         path = picked?.path;
@@ -145,8 +159,20 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendVideoCircle() async {
-    String? path;
     try {
+      if (kIsWeb) {
+        final picked = await _picker.pickVideo(source: ImageSource.gallery);
+        if (picked == null) return;
+        await _data.sendMessage(
+          chatId: widget.chatId,
+          type: MessageType.videoCircle,
+          content: picked.name,
+          media: await PickedMedia.fromXFile(picked),
+        );
+        _scrollToBottom();
+        return;
+      }
+      String? path;
       try {
         final picked = await _picker.pickVideo(source: ImageSource.gallery);
         path = picked?.path;
@@ -191,9 +217,22 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles();
+      final result = await FilePicker.platform.pickFiles(withData: kIsWeb);
       if (result == null || result.files.isEmpty) return;
       final picked = result.files.first;
+      if (kIsWeb) {
+        final media = PickedMedia.fromPlatformFile(picked);
+        if (media == null) return;
+        await _data.sendMessage(
+          chatId: widget.chatId,
+          type: MessageType.file,
+          content: picked.name,
+          fileName: picked.name,
+          media: media,
+        );
+        _scrollToBottom();
+        return;
+      }
       if (picked.path == null) return;
       await _data.sendMessage(
         chatId: widget.chatId,

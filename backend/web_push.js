@@ -148,7 +148,7 @@ async function sendMessageWebPush(db, { chatId, senderId, senderName, preview, i
   return deliver(db, subject, recipientIds, {
     title,
     body: preview || 'Новое сообщение',
-    url: `/m?chat=${chatId}`,
+    url: `/app/?chat=${chatId}`,
     tag: `chat-${chatId}`,
   });
 }

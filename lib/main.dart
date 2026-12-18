@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/banned_screen.dart';
@@ -13,6 +15,9 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // На вебе дерево семантики включаем сразу: без него скринридеры и
+  // автотесты видят только canvas без кнопок и полей.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   await PlantDataService.init();
   await AuthService.init();
   // Настройки админ-панели нужны до первого кадра: от них зависит, показывать

@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'plant_data_service.dart';
 import 'realtime_service.dart';
+import 'web_push_service.dart';
 
 /// Обработчик сообщений, пришедших когда приложение полностью закрыто.
 /// Должен быть функцией верхнего уровня (не методом класса) — этого требует FCM:
@@ -92,6 +93,13 @@ class NotificationService {
   Future<bool> init() async {
     if (_initialized) return _fcmReady;
 
+    // На вебе нет ни локальных уведомлений, ни FCM: там уведомления приходят
+    // через service worker (Web Push), см. WebPushService.
+    if (kIsWeb) {
+      _initialized = true;
+      return false;
+    }
+
     await _initLocal();
     _initialized = true;
 
@@ -103,6 +111,7 @@ class NotificationService {
   }
 
   Future<void> _initLocal() async {
+    if (kIsWeb) return;
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -152,6 +161,7 @@ class NotificationService {
   }
 
   Future<void> _requestPermissions() async {
+    if (kIsWeb) return;
     try {
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -192,7 +202,7 @@ class NotificationService {
   /// На iOS FCM-токен можно запросить только после того, как система выдала
   /// APNs-токен — иначе вызов падает или возвращает null. Ждём его с таймаутом.
   Future<bool> _waitForApnsToken() async {
-    if (!Platform.isIOS) return true;
+    if (kIsWeb || !Platform.isIOS) return true;
     for (var attempt = 0; attempt < 10; attempt++) {
       final apns = await FirebaseMessaging.instance.getAPNSToken();
       if (apns != null) return true;
@@ -204,11 +214,13 @@ class NotificationService {
 
   Future<void> _uploadToken(String token) async {
     try {
-      final platform = Platform.isIOS
-          ? 'ios'
-          : Platform.isAndroid
-              ? 'android'
-              : 'web';
+      final platform = kIsWeb
+          ? 'web'
+          : Platform.isIOS
+              ? 'ios'
+              : Platform.isAndroid
+                  ? 'android'
+                  : 'web';
       await PlantDataService.instance.api.postJson('/api/push/register', {
         'token': token,
         'platform': platform,
@@ -244,6 +256,11 @@ class NotificationService {
     if (chatId.isEmpty) return;
     // Чат открыт на экране — уведомление только мешает.
     if (_foreground && chatId == _activeChatId) return;
+
+    if (kIsWeb) {
+      WebPushService.showLocal(title: title, body: body);
+      return;
+    }
 
     try {
       await _local.show(

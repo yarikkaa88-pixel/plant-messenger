@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +15,8 @@ import '../models/plant_user.dart';
 import '../services/app_config_service.dart';
 import '../services/notification_service.dart';
 import '../services/plant_data_service.dart';
+import '../services/picked_media.dart';
+import '../services/web_push_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_motion.dart';
 import '../theme/plant_typography.dart';
@@ -66,6 +69,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchController.addListener(_onSearchChanged);
     _notificationSub = NotificationService.instance.onOpenChat.listen(_openFromNotification);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkForcedUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openFromWebLink());
+  }
+
+  /// Переход из уведомления: service worker открывает `/app/?chat=<id>`.
+  Future<void> _openFromWebLink() async {
+    if (!kIsWeb) return;
+    final chatId = Uri.base.queryParameters['chat'];
+    if (chatId == null || chatId.isEmpty) return;
+    await _openFromNotification(chatId);
   }
 
   /// Обязательное обновление: блокирующее окно со ссылкой на страницу загрузки.
@@ -521,6 +533,7 @@ class _ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<_ProfileTab> {
   late bool _hidePhone;
+  bool _webPushEnabled = false;
 
   @override
   void initState() {
@@ -528,6 +541,32 @@ class _ProfileTabState extends State<_ProfileTab> {
     _hidePhone = PlantDataService.instance.currentUser?.hidePhone ?? false;
     // Профиль мог открыться сразу после входа — тянем актуальные монеты.
     PlantDataService.instance.refreshCurrentUser();
+    _loadWebPushState();
+  }
+
+  Future<void> _loadWebPushState() async {
+    if (!kIsWeb || !WebPushService.isSupported) return;
+    final enabled = await WebPushService.hasSubscription();
+    if (mounted && enabled != _webPushEnabled) setState(() => _webPushEnabled = enabled);
+  }
+
+  /// Подписка на push в браузере. Разрешение спрашивает сам браузер, поэтому
+  /// действие возможно только по нажатию — тумблер в профиле.
+  Future<void> _toggleWebPush(bool value) async {
+    final token = PlantDataService.instance.api.token;
+    if (token == null) return;
+    final ok = value ? await WebPushService.subscribe(token: token) : await WebPushService.unsubscribe(token: token);
+    if (!mounted) return;
+    setState(() => _webPushEnabled = value ? ok : false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          value
+              ? (ok ? 'Уведомления включены' : 'Браузер не дал разрешение на уведомления')
+              : 'Уведомления выключены',
+        ),
+      ),
+    );
   }
 
   @override
@@ -555,10 +594,16 @@ class _ProfileTabState extends State<_ProfileTab> {
       }
       if (xfile == null) return;
       final bytes = await xfile.readAsBytes();
-      final tempDir = Directory.systemTemp;
-      tempFile = File('${tempDir.path}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await tempFile.writeAsBytes(bytes);
-      await PlantDataService.instance.updateProfile(avatarFile: tempFile);
+      if (kIsWeb) {
+        await PlantDataService.instance.updateProfile(
+          avatarMedia: PickedMedia(name: xfile.name, bytes: bytes),
+        );
+      } else {
+        final tempDir = Directory.systemTemp;
+        tempFile = File('${tempDir.path}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        await tempFile.writeAsBytes(bytes);
+        await PlantDataService.instance.updateProfile(avatarFile: tempFile);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -806,6 +851,18 @@ class _ProfileTabState extends State<_ProfileTab> {
             value: _hidePhone,
             onChanged: (_) => _toggleHidePhone(),
           ),
+          if (kIsWeb && WebPushService.isSupported) ...[
+            const Divider(height: 1, indent: 64, color: PlantColors.divider),
+            _ProfileSwitchRow(
+              icon: Icons.notifications_active_rounded,
+              label: 'Уведомления в браузере',
+              subtitle: WebPushService.permission == 'denied'
+                  ? 'Разрешение заблокировано в настройках браузера'
+                  : (_webPushEnabled ? 'Приходят, даже когда вкладка закрыта' : 'Выключены'),
+              value: _webPushEnabled,
+              onChanged: _toggleWebPush,
+            ),
+          ],
           const Divider(height: 1, indent: 64, color: PlantColors.divider),
           _ProfileRow(
             icon: Icons.person_remove_rounded,

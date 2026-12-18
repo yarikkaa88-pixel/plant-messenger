@@ -1,0 +1,15 @@
+build/
+.dart_tool/
+android/
+ios/
+macos/
+windows/
+linux/
+test/
+screens/
+docs/
+ipa_github_package/
+codemagic_github_package/
+database-update/
+*.iml
+.git
