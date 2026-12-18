@@ -450,7 +450,9 @@ class CallService extends ChangeNotifier {
     bool notifyPeer = true,
   }) {
     final session = _session;
-    if (session == null) return;
+    // Уже закрыт (например, мы сами оборвали, а сервер прислал подтверждение):
+    // повторное закрытие не должно стирать показанную ошибку.
+    if (session == null || session.phase == CallPhase.finished) return;
     if (notifyPeer) _notifyPeerEnd(session);
     session.phase = CallPhase.finished;
     session.endReason = reason;
