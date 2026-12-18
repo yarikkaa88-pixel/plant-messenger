@@ -232,7 +232,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     () => _dismissedAnnouncement = AppConfigService.instance.config.announcement,
                   ),
                 ),
-              if (_tab != 3)
+              // Поиск фильтрует контакты и чаты; в звонках фильтровать нечего.
+              if (_tab == 0 || _tab == 2)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                   child: PlantSearchField(

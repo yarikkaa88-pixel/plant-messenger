@@ -64,7 +64,7 @@ class CallService extends ChangeNotifier {
   final _pendingIce = <RTCIceCandidate>[];
   bool _remoteDescriptionSet = false;
   bool _offerSent = false;
-  bool _screenOpen = false;
+  Route<void>? _route;
   bool _initialized = false;
   Timer? _ticker;
   Timer? _closeTimer;
@@ -222,7 +222,7 @@ class CallService extends ChangeNotifier {
   /// Завершить звонок: пока собеседник не ответил — это отмена, иначе сброс.
   void hangup() {
     final session = _session;
-    if (session == null) return;
+    if (session == null || session.phase == CallPhase.finished) return;
     final callId = session.callId;
     if (callId != null) {
       if (session.phase == CallPhase.incoming) {
@@ -356,6 +356,17 @@ class CallService extends ChangeNotifier {
   Future<void> _applySignal(Map<String, dynamic> signal) async {
     final session = _session;
     if (session == null) return;
+    try {
+      await _applySignalUnsafe(signal);
+    } catch (err) {
+      session.error = 'Не удалось установить соединение';
+      _close(reason: session.error, keepError: true);
+    }
+  }
+
+  Future<void> _applySignalUnsafe(Map<String, dynamic> signal) async {
+    final session = _session;
+    if (session == null) return;
     final type = signal['type'] as String?;
     if (type == 'offer') {
       await _ensurePeer();
@@ -415,15 +426,22 @@ class CallService extends ChangeNotifier {
   }
 
   void _openScreen() {
-    if (_screenOpen) return;
-    _screenOpen = true;
+    if (_route != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = appNavigatorKey.currentState;
-      if (navigator == null) return;
-      navigator
-          .push(MaterialPageRoute(builder: (_) => const CallScreen()))
-          .whenComplete(() => _screenOpen = false);
+      if (navigator == null || _route != null) return;
+      final route = MaterialPageRoute<void>(builder: (_) => const CallScreen());
+      _route = route;
+      navigator.push(route).whenComplete(() => _route = null);
     });
+  }
+
+  /// Убрать экран звонка, даже если поверх успели открыть что-то ещё.
+  void _closeScreen() {
+    final route = _route;
+    if (route == null) return;
+    _route = null;
+    appNavigatorKey.currentState?.removeRoute(route);
   }
 
   /// Закрыть звонок на своей стороне: остановить медиа и убрать экран.
@@ -442,13 +460,12 @@ class CallService extends ChangeNotifier {
 
     _closeTimer?.cancel();
     _closeTimer = Timer(const Duration(milliseconds: 1200), () {
-      final current = _session;
+      // За это время могли начать новый звонок — его не трогаем.
+      if (_session != session) return;
       _session = null;
-      if (current != null && !keepError) current.error = null;
+      if (!keepError) session.error = null;
       notifyListeners();
-      if (_screenOpen) {
-        appNavigatorKey.currentState?.maybePop();
-      }
+      _closeScreen();
     });
   }
 
