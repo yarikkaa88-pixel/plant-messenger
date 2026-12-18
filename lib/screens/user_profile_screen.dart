@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../models/plant_call.dart';
 import '../models/plant_user.dart';
+import '../services/call_service.dart';
 import '../services/plant_data_service.dart';
 import '../theme/plant_colors.dart';
 import '../theme/plant_typography.dart';
@@ -80,6 +82,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           content: Text('Ошибка: $e', style: GoogleFonts.nunito()),
           backgroundColor: Colors.red,
         ),
+      );
+    }
+  }
+
+  void _call({required bool video}) {
+    final started = CallService.instance.startCall(
+      peer: CallPeer(
+        id: _user.id,
+        nickname: _user.nickname,
+        tag: _user.tag,
+        avatarColor: _user.avatarColor,
+        avatarPath: _user.avatarPath,
+      ),
+      video: video,
+    );
+    if (!started) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала завершите текущий разговор')),
       );
     }
   }
@@ -165,6 +185,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         iconColor: PlantColors.brand,
                         label: 'PlantCoin',
                         value: '${_user.coins}',
+                      ),
+                      const Divider(height: 1, color: PlantColors.divider),
+                      _InfoRow(
+                        icon: Icons.call_rounded,
+                        iconColor: PlantColors.accentDeep,
+                        label: 'Аудиозвонок',
+                        value: '',
+                        onTap: () => _call(video: false),
+                      ),
+                      const _Hairline(),
+                      _InfoRow(
+                        icon: Icons.videocam_rounded,
+                        iconColor: PlantColors.accentDeep,
+                        label: 'Видеозвонок',
+                        value: '',
+                        onTap: () => _call(video: true),
                       ),
                       const Divider(height: 1, color: PlantColors.divider),
                       _InfoRow(
