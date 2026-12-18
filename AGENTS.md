@@ -132,6 +132,22 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
   iOS — `Assets.xcassets/LaunchImage.imageset`. Исходники генерируются тем же скриптом, что и иконка.
 - Favicon сайта и знак в шапке (`data-icon="planet"` в `backend/public/assets/icons.js`) повторяют тот же знак.
 
+## Звонки
+
+Аудио и видео 1-на-1 на WebRTC: медиа идёт напрямую между устройствами, сервер
+только сводит участников и хранит историю.
+
+- Сигналинг — `backend/calls.js` поверх Socket.IO, комнаты `user:<id>`.
+  События: `call:invite` → `call:incoming`/`call:ringing`, затем `call:accept`,
+  `call:decline`, `call:cancel`, `call:end`, `call:signal` (SDP/ICE как есть),
+  `call:finished`, `call:failed`. Гудки 45 с, потом статус `missed`.
+- Таблица `calls` (миграция `20261218000000_calls`), история — `GET /api/calls`.
+- Клиент: `lib/services/call_service.dart` (peer connection, очередь ICE),
+  экран — `lib/screens/call_screen.dart`, история — `lib/screens/calls_tab.dart`.
+- ICE-серверы: только публичный STUN Google. Для звонков между разными
+  мобильными операторами нужен TURN (например, coturn) — без него часть
+  соединений за симметричным NAT не установится.
+
 ## Уведомления
 - Пока приложение запущено, уведомления приходят по сокету: `message:new` несёт
   `senderName`, `preview`, `chatName`, и `NotificationService.attachRealtime()`

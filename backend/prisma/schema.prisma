@@ -37,6 +37,8 @@ model User {
   blockedUsers BlockedUser[]    @relation("blocker")
   blockedBy    BlockedUser[]    @relation("blocked")
   pushTokens   PushToken[]
+  callsMade     Call[]             @relation("call_caller")
+  callsReceived Call[]             @relation("call_callee")
 
   @@map("users")
 }
@@ -259,4 +261,27 @@ model SiteEntry {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("site_entries")
+}
+
+/// Звонок 1-на-1: история для вкладки «Звонки» и защита от повторного
+/// сигналинга по одному и тому же вызову.
+model Call {
+  id          String    @id @default(uuid())
+  callerId    String    @map("caller_id")
+  calleeId    String    @map("callee_id")
+  chatId      String?   @map("chat_id")
+  /// audio | video
+  kind        String    @default("audio")
+  /// ringing | accepted | declined | missed | canceled | ended
+  status      String    @default("ringing")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  answeredAt  DateTime? @map("answered_at")
+  endedAt     DateTime? @map("ended_at")
+  durationSec Int       @default(0) @map("duration_sec")
+  caller      User      @relation("call_caller", fields: [callerId], references: [id], onDelete: Cascade)
+  callee      User      @relation("call_callee", fields: [calleeId], references: [id], onDelete: Cascade)
+
+  @@index([callerId, startedAt])
+  @@index([calleeId, startedAt])
+  @@map("calls")
 }

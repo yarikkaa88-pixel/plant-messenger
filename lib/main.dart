@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'app_navigator.dart';
 import 'screens/banned_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/maintenance_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/app_config_service.dart';
 import 'services/auth_service.dart';
+import 'services/call_service.dart';
 import 'services/notification_service.dart';
 import 'services/plant_data_service.dart';
 import 'theme/app_theme.dart';
@@ -30,6 +32,9 @@ Future<void> main() async {
   // Уведомления о сообщениях из сокета: работают и без Firebase, пока
   // приложение запущено.
   NotificationService.instance.attachRealtime();
+  // Звонки слушают сокет с самого старта: входящий вызов должен открываться
+  // на любом экране, а не только внутри чата.
+  CallService.instance.initialize();
   if (PlantDataService.instance.currentUser != null) {
     await NotificationService.instance.registerToken();
   }
@@ -76,8 +81,6 @@ class _AppGate extends StatelessWidget {
 }
 
 class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
-  final _navigatorKey = GlobalKey<NavigatorState>();
-
   @override
   void initState() {
     super.initState();
@@ -100,12 +103,12 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
     final blocked =
         AppConfigService.instance.config.maintenance || PlantDataService.instance.bannedReason != null;
     if (!blocked) return;
-    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
   void _leaveBanned() {
     PlantDataService.instance.clearBanReason();
-    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
   @override
@@ -123,7 +126,7 @@ class _PlantAppState extends State<PlantApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      navigatorKey: _navigatorKey,
+      navigatorKey: appNavigatorKey,
       title: 'PLANT',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,

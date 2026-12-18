@@ -12,6 +12,7 @@ import '../models/plant_channel.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
 import '../models/plant_user.dart';
+
 import '../services/app_config_service.dart';
 import '../services/notification_service.dart';
 import '../services/plant_data_service.dart';
@@ -30,6 +31,7 @@ import '../widgets/delete_account_dialog.dart';
 import '../widgets/plant_rank_chip.dart';
 import '../widgets/plant_search_field.dart';
 import 'channel_screen.dart';
+import 'calls_tab.dart';
 import 'chat_screen.dart';
 import 'create_channel_screen.dart';
 import 'user_profile_screen.dart';
@@ -267,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: switch (_tab) {
                   0 => _ContactsList(contacts: contacts),
-                  1 => const _CallsComingSoon(),
+                  1 => const CallsTab(),
                   2 => _chatSubTab == 0 ? _ChatsList(chats: chats) : _ChannelsList(channels: channels),
                   _ => _ProfileTab(user: data.currentUser),
                 },
@@ -484,42 +486,6 @@ class _ContactsList extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _CallsComingSoon extends StatelessWidget {
-  const _CallsComingSoon();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 84,
-              height: 84,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: PlantColors.brandWash,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.call_rounded, size: 38, color: PlantColors.brand),
-            ),
-            const SizedBox(height: 18),
-            Text('Звонки в разработке', style: PlantText.title(size: 19), textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(
-              'Скоро здесь появятся аудио- и видеозвонки.',
-              style: PlantText.body(size: 14.5, color: PlantColors.muted),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
       ),
     );
   }

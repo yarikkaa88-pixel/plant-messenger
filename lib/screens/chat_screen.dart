@@ -10,6 +10,8 @@ import 'package:image_picker/image_picker.dart';
 import '../models/plant_message.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_user.dart';
+import '../models/plant_call.dart';
+import '../services/call_service.dart';
 import '../services/plant_data_service.dart';
 import '../services/picked_media.dart';
 import '../services/notification_service.dart';
@@ -258,6 +260,27 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {});
   }
 
+  /// Звонок из шапки чата: собеседник берётся из профиля, чат — чтобы
+  /// после разговора можно было вернуться к переписке.
+  void _startCall(PlantUser user, {required bool video}) {
+    final started = CallService.instance.startCall(
+      peer: CallPeer(
+        id: user.id,
+        nickname: user.nickname,
+        tag: user.tag,
+        avatarColor: user.avatarColor,
+        avatarPath: user.avatarPath,
+      ),
+      video: video,
+      chatId: widget.chatId,
+    );
+    if (!started) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала завершите текущий разговор')),
+      );
+    }
+  }
+
   Future<void> _openUserProfile(PlantUser user) async {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
     if (mounted) setState(() {});
@@ -377,6 +400,18 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
         actions: [
+          if (!isGroup && user != null) ...[
+            IconButton(
+              icon: const Icon(Icons.call_rounded, size: 21),
+              tooltip: 'Позвонить',
+              onPressed: () => _startCall(user, video: false),
+            ),
+            IconButton(
+              icon: const Icon(Icons.videocam_rounded, size: 22),
+              tooltip: 'Видеозвонок',
+              onPressed: () => _startCall(user, video: true),
+            ),
+          ],
           if (isGroup && chat.ownerId != _data.currentUserId)
             IconButton(
               icon: const Icon(Icons.logout_rounded),

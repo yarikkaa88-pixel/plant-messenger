@@ -67,9 +67,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PLANT нужен доступ к фото для отправки изображений и видеокружков</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PLANT нужен доступ к камере для фото и видео</string>
+	<string>PLANT нужен доступ к камере для фото, видео и видеозвонков</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>PLANT нужен доступ к микрофону для видео</string>
+	<string>PLANT нужен доступ к микрофону для видеокружков и звонков</string>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -29,6 +29,7 @@ const {
   markOffline,
 } = require('./db');
 const { saveToken, removeToken, sendMessagePush, sendChannelPostPush } = require('./push');
+const { createCallSignaling } = require('./calls');
 const webPush = require('./web_push');
 const { createAdminRouter, seedAdmin } = require('./admin');
 const { createAppSiteRouter } = require('./app_site');
@@ -489,6 +490,38 @@ io.on('connection', (socket) => {
   socket.on('chat:leave', (chatId) => {
     socket.leave(`chat:${chatId}`);
   });
+});
+
+const callSignaling = createCallSignaling({ io, db, senderSelect: MESSAGE_SENDER_SELECT });
+io.on('connection', (socket) => callSignaling.register(socket));
+
+/// История звонков для вкладки «Звонки»: последние 50 в обе стороны.
+app.get('/api/calls', authMiddleware, async (req, res) => {
+  const userId = req.user.userId;
+  const rows = await db.call.findMany({
+    where: { OR: [{ callerId: userId }, { calleeId: userId }] },
+    orderBy: { startedAt: 'desc' },
+    take: 50,
+    include: {
+      caller: { select: MESSAGE_SENDER_SELECT },
+      callee: { select: MESSAGE_SENDER_SELECT },
+    },
+  });
+  res.json(
+    rows.map((row) => {
+      const outgoing = row.callerId === userId;
+      return {
+        id: row.id,
+        chatId: row.chatId,
+        kind: row.kind,
+        status: row.status,
+        outgoing,
+        startedAt: row.startedAt.toISOString(),
+        durationSec: row.durationSec,
+        peer: senderToJson(outgoing ? row.callee : row.caller),
+      };
+    })
+  );
 });
 
 app.post('/api/auth/register', async (req, res) => {

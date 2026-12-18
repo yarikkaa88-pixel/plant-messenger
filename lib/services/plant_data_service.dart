@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/plant_call.dart';
 import '../models/plant_channel.dart';
 import '../models/plant_chat.dart';
 import '../models/plant_message.dart';
@@ -270,6 +271,12 @@ class PlantDataService extends ChangeNotifier {
     if (missing.isEmpty) return;
     await Future.wait(missing.map((id) => fetchUserById(id, force: true)));
     notifyListeners();
+  }
+
+  /// История звонков для вкладки «Звонки»: последние 50 в обе стороны.
+  Future<List<PlantCall>> fetchCalls() async {
+    final list = await _api.getJsonList('/api/calls');
+    return list.map((e) => PlantCall.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   Future<void> refreshChannels() async {
