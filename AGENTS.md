@@ -1,5 +1,12 @@
 # PLANT — заметки по проекту
 
+## Пуш в GitHub
+- `GITHUB_TOKEN` из окружения — установочный токен GitHub App, только чтение:
+  `git push` и `POST /git/refs` отвечают 403. Для пуша есть SSH-ключ
+  `/workspace/.ssh/gh_plant` (пользователь yarikkaa88-pixel, права на запись):
+  `GIT_SSH_COMMAND="ssh -i /workspace/.ssh/gh_plant -o IdentitiesOnly=yes" git push origin main:deploy`.
+- Render собирает ветку `deploy`; изменения обычно пушатся сразу в `deploy` и `main`.
+
 ## Продакшн-инфраструктура
 - **API (Render, Docker):** https://plant-api-n9p4.onrender.com — сервис `plant-api`, id `srv-dcgin8uc6qcc73f2d5sg`, план free, регион Frankfurt, ветка `deploy`.
 - **БД (Supabase, Frankfurt `eu-central-1`):** проект `hlllsmouubhaixorxnha`.
