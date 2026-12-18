@@ -224,7 +224,7 @@ class _Controls extends StatelessWidget {
         icon: Icons.close_rounded,
         label: 'Закрыть',
         background: Colors.white.withValues(alpha: 0.16),
-        onTap: () => CallService.instance.hangup(),
+        onTap: () => CallService.instance.dismiss(),
       );
     }
 

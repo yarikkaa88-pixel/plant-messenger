@@ -238,6 +238,15 @@ class CallService extends ChangeNotifier {
     _close(reason: 'hangup');
   }
 
+  /// Закрыть экран звонка вручную (после ошибки или завершения).
+  void dismiss() {
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    _session = null;
+    notifyListeners();
+    _closeScreen();
+  }
+
   void toggleMute() {
     final stream = _localStream;
     final session = _session;
@@ -457,6 +466,10 @@ class CallService extends ChangeNotifier {
     _ticker = null;
     notifyListeners();
     _teardown();
+
+    // Ошибку показываем, пока человек сам не закроет: иначе он не успеет
+    // прочитать, почему звонок не состоялся.
+    if (keepError) return;
 
     _closeTimer?.cancel();
     _closeTimer = Timer(const Duration(milliseconds: 1200), () {
