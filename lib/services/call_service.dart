@@ -160,14 +160,18 @@ class CallService extends ChangeNotifier {
   void _onFinished(Map<String, dynamic> data) {
     final session = _session;
     if (session == null || session.callId != data['callId']) return;
-    _close(reason: data['reason'] as String?, durationSec: data['durationSec'] as int?);
+    _close(
+      reason: data['reason'] as String?,
+      durationSec: data['durationSec'] as int?,
+      notifyPeer: false,
+    );
   }
 
   void _onFailed(Map<String, dynamic> data) {
     final session = _session;
     if (session == null) return;
     session.error = _failureText(data['reason'] as String?);
-    _close(reason: session.error, keepError: true);
+    _close(reason: session.error, keepError: true, notifyPeer: false);
   }
 
   String _failureText(String? reason) {
@@ -212,10 +216,7 @@ class CallService extends ChangeNotifier {
 
   void decline() {
     final session = _session;
-    if (session == null) return;
-    if (session.phase == CallPhase.incoming) {
-      RealtimeService.instance.declineCall(session.callId!);
-    }
+    if (session == null || session.phase == CallPhase.finished) return;
     _close(reason: 'declined');
   }
 
@@ -223,18 +224,6 @@ class CallService extends ChangeNotifier {
   void hangup() {
     final session = _session;
     if (session == null || session.phase == CallPhase.finished) return;
-    final callId = session.callId;
-    if (callId != null) {
-      if (session.phase == CallPhase.incoming) {
-        RealtimeService.instance.declineCall(callId);
-      } else if (session.phase == CallPhase.outgoing && !_offerSent) {
-        RealtimeService.instance.cancelCall(callId);
-      } else if (session.phase == CallPhase.outgoing) {
-        RealtimeService.instance.cancelCall(callId);
-      } else {
-        RealtimeService.instance.endCall(callId);
-      }
-    }
     _close(reason: 'hangup');
   }
 
@@ -454,9 +443,15 @@ class CallService extends ChangeNotifier {
   }
 
   /// Закрыть звонок на своей стороне: остановить медиа и убрать экран.
-  void _close({String? reason, int? durationSec, bool keepError = false}) {
+  void _close({
+    String? reason,
+    int? durationSec,
+    bool keepError = false,
+    bool notifyPeer = true,
+  }) {
     final session = _session;
     if (session == null) return;
+    if (notifyPeer) _notifyPeerEnd(session);
     session.phase = CallPhase.finished;
     session.endReason = reason;
     if (durationSec != null && durationSec > session.durationSec) {
@@ -480,6 +475,26 @@ class CallService extends ChangeNotifier {
       notifyListeners();
       _closeScreen();
     });
+  }
+
+  /// Сказать серверу, что звонок с нашей стороны закончен: иначе собеседник
+  /// продолжает ждать (например, если не дали доступ к микрофону).
+  void _notifyPeerEnd(CallSession session) {
+    final callId = session.callId;
+    if (callId == null) return;
+    final realtime = RealtimeService.instance;
+    switch (session.phase) {
+      case CallPhase.incoming:
+        realtime.declineCall(callId);
+      case CallPhase.outgoing:
+        realtime.cancelCall(callId);
+      case CallPhase.connecting:
+      case CallPhase.active:
+        realtime.endCall(callId);
+      case CallPhase.idle:
+      case CallPhase.finished:
+        break;
+    }
   }
 
   void _teardown() {
