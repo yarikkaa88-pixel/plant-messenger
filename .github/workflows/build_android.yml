@@ -45,12 +45,12 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release --dart-define=API_URL="$API_URL"
+        run: flutter build apk --release --split-per-abi --dart-define=API_URL="$API_URL"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: plant-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 30

@@ -167,6 +167,9 @@ API_BASE=https://plant-api-n9p4.onrender.com python3 /workspace/test_api.py
 ## Сборки и публикация
 - CI (`.github/workflows/`) собирает `plant-apk` и `plant-ipa` на каждый пуш в `main`/`deploy`;
   артефакты забираются через GitHub API по `actions/runs/:id/artifacts`.
+- APK собирается с `--split-per-abi`: в артефакте лежат `app-arm64-v8a-release.apk`,
+  `app-armeabi-v7a-release.apk` и `app-x86_64-release.apk`. Универсальный APK со всеми
+  ABI весит под 92 МБ и не проходит в Supabase (лимит 50 МБ на файл).
 - Крупные файлы на сайт **не заливать в базу**: загрузка APK на 55 МБ через
   `POST /api/admin/releases` роняет Render (OOM, 502). Правильный путь — залить файл
   в GitHub Release и зарегистрировать сборку ссылкой: поле `url`, хранилище `url`,
