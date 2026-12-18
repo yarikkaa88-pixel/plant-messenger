@@ -6,6 +6,7 @@
   `/workspace/.ssh/gh_plant` (пользователь yarikkaa88-pixel, права на запись):
   `GIT_SSH_COMMAND="ssh -i /workspace/.ssh/gh_plant -o IdentitiesOnly=yes" git push origin main:deploy`.
 - Render собирает ветку `deploy`; изменения обычно пушатся сразу в `deploy` и `main`.
+- В песочнице нет `ssh` из коробки: перед первым пушем `sudo apt-get update && sudo apt-get install -y openssh-client`.
 
 ## Продакшн-инфраструктура
 - **API (Render, Docker):** https://plant-api-n9p4.onrender.com — сервис `plant-api`, id `srv-dcgin8uc6qcc73f2d5sg`, план free, регион Frankfurt, ветка `deploy`.
