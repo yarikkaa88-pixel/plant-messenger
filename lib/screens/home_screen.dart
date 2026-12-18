@@ -455,33 +455,36 @@ class _ContactsList extends StatelessWidget {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 90),
-      itemCount: contacts.length,
-      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
-      itemBuilder: (context, index) {
-        final item = contacts[index];
-        final user = item.user;
-        return FadeSlideIn(
-          index: index,
-          child: _GlassListTile(
-            avatar: PlantAvatar.forUser(user, radius: 25),
-            title: user.nickname,
-            subtitle: '@${user.tag}',
-            badge: user.rank,
-            trailing: PlantPillButton(
-              label: 'Чат',
-              icon: Icons.chat_bubble_rounded,
-              onPressed: () {
-                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: item.chatId)));
+    return ScrollAwareAnimate(
+      builder: (context, animate) => ListView.separated(
+        padding: const EdgeInsets.only(bottom: 90),
+        itemCount: contacts.length,
+        separatorBuilder: (_, __) => const _ListDivider(indent: 72),
+        itemBuilder: (context, index) {
+          final item = contacts[index];
+          final user = item.user;
+          return FadeSlideIn(
+            index: index,
+            animate: animate,
+            child: _GlassListTile(
+              avatar: PlantAvatar.forUser(user, radius: 25),
+              title: user.nickname,
+              subtitle: '@${user.tag}',
+              badge: user.rank,
+              trailing: PlantPillButton(
+                label: 'Чат',
+                icon: Icons.chat_bubble_rounded,
+                onPressed: () {
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: item.chatId)));
+                },
+              ),
+              onTap: () {
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
               },
             ),
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: user)));
-            },
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -966,38 +969,41 @@ class _ChatsList extends StatelessWidget {
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: data.refreshAll,
-      color: PlantColors.brand,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 90),
-        itemCount: chats.length,
-        separatorBuilder: (_, __) => const _ListDivider(indent: 72),
-        itemBuilder: (context, index) {
-          final chat = chats[index];
-          final isGroup = chat.participantIds.length > 2;
-          final otherId = isGroup ? null : chat.otherUserId(data.currentUserId ?? '');
-          final user = otherId == null ? null : data.getUserById(otherId);
-          final last = chat.lastMessage;
-          return FadeSlideIn(
-            index: index,
-            child: _GlassListTile(
-              avatar: isGroup
-                  ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
-                  : PlantAvatar.forUser(user, radius: 27),
-              title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
-              subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
-              badge: isGroup ? null : user?.rank,
-              trailing: last == null
-                  ? null
-                  : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),
-              onTap: () {
-                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
-              },
-            ),
-          );
-        },
+    return ScrollAwareAnimate(
+      builder: (context, animate) => RefreshIndicator(
+        onRefresh: data.refreshAll,
+        color: PlantColors.brand,
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 90),
+          itemCount: chats.length,
+          separatorBuilder: (_, __) => const _ListDivider(indent: 72),
+          itemBuilder: (context, index) {
+            final chat = chats[index];
+            final isGroup = chat.participantIds.length > 2;
+            final otherId = isGroup ? null : chat.otherUserId(data.currentUserId ?? '');
+            final user = otherId == null ? null : data.getUserById(otherId);
+            final last = chat.lastMessage;
+            return FadeSlideIn(
+              index: index,
+              animate: animate,
+              child: _GlassListTile(
+                avatar: isGroup
+                    ? PlantAvatar.forGroup(chat.name, chat.avatarProvider(), radius: 27)
+                    : PlantAvatar.forUser(user, radius: 27),
+                title: isGroup ? (chat.name ?? 'Групповой чат') : (user?.nickname ?? 'Пользователь'),
+                subtitle: last?.preview ?? (isGroup ? 'Групповой чат' : 'Начните переписку'),
+                badge: isGroup ? null : user?.rank,
+                trailing: last == null
+                    ? null
+                    : Text(PlantDataService.formatTime(last.sentAt), style: PlantText.micro(size: 12)),
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChatScreen(chatId: chat.id)));
+                },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1060,35 +1066,38 @@ class _ChannelsList extends StatelessWidget {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 90),
-      itemCount: channels.length,
-      separatorBuilder: (_, __) => const _ListDivider(indent: 72),
-      itemBuilder: (context, index) {
-        final channel = channels[index];
-        final isOwner = channel.isOwner(data.currentUserId!);
-        final last = channel.lastPost;
+    return ScrollAwareAnimate(
+      builder: (context, animate) => ListView.separated(
+        padding: const EdgeInsets.only(bottom: 90),
+        itemCount: channels.length,
+        separatorBuilder: (_, __) => const _ListDivider(indent: 72),
+        itemBuilder: (context, index) {
+          final channel = channels[index];
+          final isOwner = channel.isOwner(data.currentUserId!);
+          final last = channel.lastPost;
 
-        return FadeSlideIn(
-          index: index,
-          child: _GlassListTile(
-            avatar: PlantAvatar.forChannel(channel, radius: 27),
-            title: channel.name,
-            badge: isOwner ? 'владелец' : null,
-            subtitle: last?.content.isNotEmpty == true && last!.type == MessageType.text
-                ? last.content
-                : last?.type == MessageType.photo
-                ? '📷 Фото'
-                : last?.type == MessageType.videoCircle
-                ? '⭕ Видеокружок'
-                : channel.description,
-            trailing: Text('${channel.subscriberIds.length} 👥', style: PlantText.micro(size: 12)),
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: channel.id)));
-            },
-          ),
-        );
-      },
+          return FadeSlideIn(
+            index: index,
+            animate: animate,
+            child: _GlassListTile(
+              avatar: PlantAvatar.forChannel(channel, radius: 27),
+              title: channel.name,
+              badge: isOwner ? 'владелец' : null,
+              subtitle: last?.content.isNotEmpty == true && last!.type == MessageType.text
+                  ? last.content
+                  : last?.type == MessageType.photo
+                  ? '📷 Фото'
+                  : last?.type == MessageType.videoCircle
+                  ? '⭕ Видеокружок'
+                  : channel.description,
+              trailing: Text('${channel.subscriberIds.length} 👥', style: PlantText.micro(size: 12)),
+              onTap: () {
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ChannelScreen(channelId: channel.id)));
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

@@ -110,6 +110,7 @@ class FadeSlideIn extends StatefulWidget {
     this.delayStep = 35,
     this.maxDelay = 210,
     this.duration = PlantMotion.slow,
+    this.animate = true,
   });
 
   final Widget child;
@@ -118,6 +119,10 @@ class FadeSlideIn extends StatefulWidget {
   final int delayStep;
   final int maxDelay;
   final Duration duration;
+
+  /// Строки, попавшие в кадр во время прокрутки, не должны проигрывать
+  /// появление: иначе список мигает при каждом проходе.
+  final bool animate;
 
   @override
   State<FadeSlideIn> createState() => _FadeSlideInState();
@@ -150,7 +155,17 @@ class _FadeSlideInState extends State<FadeSlideIn>
   @override
   void initState() {
     super.initState();
-    _controller.forward();
+    if (widget.animate) {
+      _controller.forward();
+    } else {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant FadeSlideIn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.animate && !_controller.isCompleted) _controller.value = 1;
   }
 
   @override
@@ -161,6 +176,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.animate) return widget.child;
     return AnimatedBuilder(
       animation: _curve,
       builder: (context, child) => Opacity(
@@ -174,6 +190,38 @@ class _FadeSlideInState extends State<FadeSlideIn>
         ),
       ),
       child: widget.child,
+    );
+  }
+}
+
+/// Список, который анимирует появление строк только до первого скролла.
+///
+/// `ListView` строит строки по мере прокрутки, и каждая новая строка заново
+/// проигрывала бы появление — на вебе это читается как дёрганое мигание.
+class ScrollAwareAnimate extends StatefulWidget {
+  const ScrollAwareAnimate({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool animate) builder;
+
+  @override
+  State<ScrollAwareAnimate> createState() => _ScrollAwareAnimateState();
+}
+
+class _ScrollAwareAnimateState extends State<ScrollAwareAnimate> {
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (!_scrolled && notification is ScrollUpdateNotification) {
+      setState(() => _scrolled = true);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: widget.builder(context, !_scrolled),
     );
   }
 }
